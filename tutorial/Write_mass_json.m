@@ -7,18 +7,18 @@ hx = 0.025;
 nx = 2/hx;
 ny = 2/hx;
 % Degree
-px=1;
-py=1;
+px=4;
+py=4;
 % Regularity
-rx=0;
-ry=0;
+rx=3;
+ry=3;
 
 
 in.grid_properties = struct ('hx', hx, 'hy', hy, 'nx', nx, 'ny', ny,'rx',rx,'ry',ry,'px',px,'py',py);
 num_global_nodes = ((nx - 1) * (px - rx) + (px + 1))*((ny - 1) * (py - ry) + (py + 1));
 
 
-in.grid_vars = struct ('Mn', zeros(num_global_nodes, 1));% credo basti il gridname essendo default init
+in.grid_vars = struct ('Mn', zeros(num_global_nodes, 1));
 
 
 in.num_particles = 2.e5;

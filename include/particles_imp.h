@@ -1,7 +1,7 @@
 #ifndef PARTICLES_IMP_H
 #define PARTICLES_IMP_H
 #include "counter.h"
-#include "particles.h"
+//#include "particles.h"
 
 template<typename str>
 void

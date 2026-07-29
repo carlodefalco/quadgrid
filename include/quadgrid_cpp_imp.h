@@ -277,34 +277,77 @@ quadgrid_t<T>::vtk_export (const char *filename,
 
   std::ofstream ofs (filename, std::ofstream::out);
 
+  const idx_t nx = num_cols ();
+  const idx_t ny = num_rows ();
+  const idx_t num_points_y = ny + 1;
+  std::vector<double> z_on_grid ((nx + 1) * (ny + 1), 0.0);
+
+  const auto & z_coeff = f.at ("Z");
+  for (idx_t ii = 0; ii <= ny; ++ii) {
+    double tol=1e-3;
+    idx_t ridx = ii;
+    double y = hy () * ii;
+    if(ii == ny && ny > 0){
+      ridx = ny-1;
+      y=y-tol;}
+    for (idx_t jj = 0; jj <= nx; ++jj) {
+      idx_t cidx = jj;
+      double x = hx () * jj;
+      if(jj == nx && nx > 0){
+        cidx= nx-1;
+        x= x-tol;
+      }
+      double z = 0.0;
+
+      for (idx_t inode = 0; inode < nodes_per_cell (); ++inode) {
+        const idx_t gidx = quadgrid_t::gt (inode, cidx, ridx,
+                                           grid_properties.num_dof_y,
+                                           grid_properties.px,
+                                           grid_properties.py,
+                                           grid_properties.rx,
+                                           grid_properties.ry);
+        if (gidx >= 0 && static_cast<std::size_t> (gidx) < z_coeff.size ()) {
+          z += quadgrid_t::shp (x, y, inode,
+                                cidx, ridx,
+                                grid_properties.px,
+                                grid_properties.py,
+                                grid_properties.rx,
+                                grid_properties.ry,
+                                grid_properties.knot_vect_x,
+                                grid_properties.knot_vect_y) * z_coeff[gidx];
+        }
+      }
+      z_on_grid[quadgrid_t::sub2gind (ii, jj, num_points_y)] = z;
+    }
+  }
+
   // This is the XML format of a VTS file to write :
 
   ofs <<
     "<VTKFile type=\"StructuredGrid\" version=\"StructuredGrid\" byte_order=\"LittleEndian\">\n\
-    <StructuredGrid WholeExtent=\"0 " << num_rows() << " 0 " << num_cols() << " 0 0\">\n \
-      <Piece Extent=\"0 " << num_rows() << " 0 " << num_cols() << " 0 0\">\n";
+    <StructuredGrid WholeExtent=\"0 " << nx << " 0 " << ny << " 0 0\">\n \
+      <Piece Extent=\"0 " << nx << " 0 " << ny << " 0 0\">\n";
 
-  ofs << "      <PointData Scalars=\"";
-  for (auto const & ii : f) {
-    ofs << ii.first << ",";
-  }
-  ofs  << "\">\n";
-
-  for (auto const & ii : f) {
-    ofs << "        <DataArray type=\"Float64\" Name=\"" << ii.first <<"\" format=\"ascii\">\n        ";
-    for (auto const & jj : ii.second) {
-      ofs << jj << " ";
+  ofs << "      <PointData Scalars=\"Z\">\n";
+  ofs << "        <DataArray type=\"Float64\" Name=\"Z\" format=\"ascii\">\n        ";
+  for (idx_t ii = 0; ii <= ny; ++ii) {
+    for (idx_t jj = 0; jj <= nx; ++jj) {
+      ofs << z_on_grid[quadgrid_t::sub2gind (ii, jj, num_points_y)] << " ";
     }
-    ofs << std::endl << "        </DataArray>" << std::endl;
   }
+  ofs << std::endl << "        </DataArray>" << std::endl;
 
   ofs << "      </PointData>\n";
 
   ofs << "      <Points>\n        <DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">\n";
-  for (idx_t ii = 0; ii <= num_cols(); ++ii) {
+  for (idx_t ii = 0; ii <= ny; ++ii) {
     ofs << "          ";
-    for (idx_t jj = 0; jj <= num_rows(); ++jj) {
-      ofs << std::setprecision(16) << hx()*ii << " " << hy()*jj << " 0 ";
+    for (idx_t jj = 0; jj <= nx; ++jj) {
+      ofs << std::setprecision(16)
+          << hx () * jj << " "
+          << hy () * ii << " "
+          //<< " 0 ";
+          << z_on_grid[quadgrid_t::sub2gind (ii, jj, num_points_y)] << " ";
     }
     ofs << std::endl;
   }
@@ -328,38 +371,46 @@ quadgrid_t<T>::octave_ascii_export
 
   std::ofstream os (filename, std::ofstream::out);
 
-  os << "# name: p" << std::endl
-     << "# type: matrix" << std::endl
-     << "# rows: 2" << std::endl
-     << "# columns: " << num_owned_nodes () << std::endl;
+  const idx_t ndof_x = num_dof_x ();
+  const idx_t ndof_y = num_dof_y ();
+  const idx_t ndof = ndof_x * ndof_y;
 
-  for (idx_t jj = 0; jj < num_cols () + 1; ++jj) {
-    for (idx_t ii = 0; ii < num_rows () + 1; ++ii) {
-      os  << std::setprecision(16) << jj*hx() << " ";
-    }
+  os << "# name: meta" << std::endl
+    << "# type: scalar struct" << std::endl
+    << "# ndims: 2" << std::endl
+    << "1 1" << std::endl
+    << "# length: 3" << std::endl;
+
+  os << "# name: knot_vect_x" << std::endl
+    << "# type: matrix" << std::endl
+    << "# rows: 1" << std::endl
+    << "# columns: " << knot_vector_x ().size () << std::endl;
+  for (auto const & kk : knot_vector_x ()) {
+   os << std::setprecision(16) << kk << " ";
   }
   os << std::endl;
 
-  for (idx_t jj = 0; jj < num_cols () + 1; ++jj) {
-    for (idx_t ii = 0; ii < num_rows () + 1; ++ii) {
-      os  << std::setprecision(16) << ii*hy() << " ";
-    }
+  os << "# name: knot_vect_y" << std::endl
+    << "# type: matrix" << std::endl
+    << "# rows: 1" << std::endl
+    << "# columns: " << knot_vector_y ().size () << std::endl;
+  for (auto const & kk : knot_vector_y ()) {
+   os << std::setprecision(16) << kk << " ";
   }
   os << std::endl;
 
-  os << "# name: t" << std::endl
-     << "# type: matrix" << std::endl
-     << "# rows: 4" << std::endl
-     << "# columns: " << num_local_cells () << std::endl;
-  for (auto inode = 0;
-       inode < this->nodes_per_cell();
-       ++inode) {
-    for (auto icell = begin_cell_sweep ();
-         icell != end_cell_sweep (); ++icell) {
-      os  << std::setprecision(16) << icell->gt(inode) << " ";
+  os << "# name: dof_global_index" << std::endl
+    << "# type: matrix" << std::endl
+    << "# rows: " << ndof_y << std::endl
+    << "# columns: " << ndof_x << std::endl;
+  for (idx_t ii = 0; ii < ndof_y; ++ii) {
+    for (idx_t jj = 0; jj < ndof_x; ++jj) {
+      os << grid_properties.start_owned_nodes
+         + quadgrid_t::sub2gind (ii, jj, ndof_y) << " ";
     }
     os << std::endl;
   }
+  os << std::endl;
 
 
   os << "# name: vars" << std::endl
@@ -372,12 +423,16 @@ quadgrid_t<T>::octave_ascii_export
   for (auto const & ii : vars) {
     os << "# name: " << ii.first << std::endl
        << "# type: matrix" << std::endl
-       << "# rows: 1" << std::endl
-       << "# columns: " << ii.second.size () << std::endl;
-    for (auto const & kk : ii.second) {
-      os << std::setprecision(16) << kk << " ";
+     << "# rows: " << ndof_y << std::endl
+     << "# columns: " << ndof_x << std::endl;
+
+    for (idx_t irow = 0; irow < ndof_y; ++irow) {
+      for (idx_t jcol = 0; jcol < ndof_x; ++jcol) {
+       os << std::setprecision(16)
+         << ii.second[quadgrid_t::sub2gind (irow, jcol, ndof_y)] << " ";
+      }
+      os << std::endl;
     }
-    os << std::endl;
   }
   os << std::endl;
 

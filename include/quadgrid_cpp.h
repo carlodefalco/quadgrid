@@ -66,8 +66,8 @@ public:
   void
   from_json (const nlohmann::json &j, grid_properties_t &q) {
 
-    j.at ("nx").get_to (q.numcols);
-    j.at ("ny").get_to (q.numrows);
+    j.at ("nx").get_to (q.numcols); // referred to physical mesh
+    j.at ("ny").get_to (q.numrows); // referred to physical mesh
     j.at ("hx").get_to (q.hx);
     j.at ("hy").get_to (q.hy);
     q.px = j.value("px", 3);  
@@ -139,7 +139,6 @@ public:
 
   }
 */
-// Posso sostituirci N_dof_y migliorandola, ma viene usato dai g2p_helper_t che potrei rimuovere
 // Return global index of the BSpline coefficient 
 //This version takes the row and col indexes of the cell
   static idx_t gt (idx_t inode, idx_t cidx, idx_t ridx, idx_t N_dof_y, idx_t px, idx_t py, idx_t rx, idx_t ry) {
@@ -665,6 +664,12 @@ return -1;
   idx_t
   nodes_per_cell () const
   { return grid_properties.nodes_per_cell; };
+
+  idx_t num_dof_x() const
+  { return grid_properties.num_dof_x; };
+
+  idx_t num_dof_y() const
+  { return grid_properties.num_dof_y; };
 
   idx_t 
   sub2gind (idx_t r, idx_t c) const {
