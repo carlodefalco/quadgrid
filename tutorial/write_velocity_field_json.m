@@ -12,7 +12,7 @@ close all;
 hy = 0.025;
 hx = 0.025;
 nx = 2/hx;
-ny = 2/hx;
+ny = 2/hy;
 % Not to change degrees and regularity
 px=3;
 py=3;
@@ -45,9 +45,33 @@ sp_y=fn2fm(pp,'B-',sconds);
 
 fx= @(y) 1e-3*(2*pi*(1-y));
 z2=fx(y);
-pp=spline(y,z2);% interpolates fx with a cubic spline
+pp=spline(y,z2);% interpolates fx with a cubic spline 
+% NB Usa not-a-knot convenction ovvero per fissare i 2 gdl in più fissa
+% anche la derivata 3 nel 2o e penultimo breakpt, così facendo ottiene che
+% due splines appartengano ad uno stesso polinomio che unifica quindi due
+% intervalli rendendo un gdl solo formale, non effettivo
 sconds=3*ones(size(pp.breaks,2)-2,1);
 sp_x=fn2fm(pp,'B-',sconds);
+
+
+sp_x2=spapi([y(1) y(1) y(1) y(1) y(1) y y(end) y(end) y(end) y(end) y(end)],[y(1) (y(1)+y(2))/2 y(2) (y(2)+y(3))/2 y(3:end-2) (y(end-2)+y(end-1))/2 y(end-1) (y(end-1)+y(end))/2 y(end)],[z2(1) (z2(1)+z2(2))/2 z2(2) (z2(2)+z2(3))/2 z2(3:end-2) (z2(end-2)+z2(end-1))/2 z2(end-1) (z2(end-1)+z2(end))/2 z2(end)]);
+% così viene interpolazione di grado 5 (ordine 6) solo che così devo
+% aggiungere 4 condizioni in più di quelle date dall'interpolazione per
+% fissare i coeff in più rispetto al numero di dati da interpolare.
+%Ho scelto di mettere a 0 le derivate nel primo e ultimo punto della spline (NB non BSpline)
+% ma potrebbero esserci condizioni migliori
+
+
+
+fnplt(sp_x);
+hold on;
+fnplt(sp_x2);
+legend('modo1','modo2')
+% figure;
+%plot(y,fx(y),'-o');
+% hold on;
+% yyy=0:0.2:2;
+% plot(yyy,spline(y,fx(y),yyy),'-o');
 
 % NB If the function were not separable in x and y the global coeffs would not have been the multiplication of the mono-dimensional coeffs
 [vy,vx]=meshgrid(sp_y.coefs,sp_x.coefs);
