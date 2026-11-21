@@ -6,9 +6,9 @@ close all;
 % Snapshot files are expected as: nc_particles_<time>s.csv
 % -------------------------------------------------------------------------
 
-folder1 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines/simul_dambreak_splines_5s';
+folder1 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines/simul_dambreak_cubic_splines_5s';
 folder2 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines'; 
-folder3 = '/home/leonsalvu/Tesi/MPM/main';
+folder3 = '/home/leonsalvu/Tesi/MPM/main/simul_dambreak_5s_corr';
 
 pattern = 'nc_particles_*.csv';
 
@@ -25,7 +25,7 @@ videoSize = [1920 1080];  % [width height] in pixels for recorded frames
 
 % Performance options
 preloadAllFrames = true;   % true = smoother playback (reads all frames once)
-useMatCache      = true;   % true = reuse parsed frames on next runs
+useMatCache      = false;   % true = reuse parsed frames on next runs
 cacheFile        = 'dambreak_compare_cache.mat';
 timeTolerance    = 0.05;   % [s] match frames only if |t1 - t2| <= tolerance (< 0.25)
 
