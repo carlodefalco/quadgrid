@@ -33,3 +33,10 @@
 
 # Json
 *.json
+
+# Video
+*.mp4
+
+# Simulation outputs
+*.csv
+*.vts

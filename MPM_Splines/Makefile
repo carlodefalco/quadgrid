@@ -1,14 +1,21 @@
 CXX ?= g++
 
+COMMON_SRC := ../src/particles.cpp ../tutorial/cdf_timer/src/timer.cpp
+COMMON_OBJ := $(COMMON_SRC:.cpp=.o)
+
+# Main program (used by `make` and `make run`)
 TARGET := optim_par_corr
-SRC := optim_par_corr.cpp ../src/particles.cpp ../tutorial/cdf_timer/src/timer.cpp
+SRC := $(TARGET).cpp $(COMMON_SRC)
 OBJ := $(SRC:.cpp=.o)
 
+# Other mains, built with `make <name>` (one target per file <name>.cpp)
+EXTRA_TARGETS := optim_par_corr_new debug_front
+
 INCLUDES := -I. -I../include -I../tutorial/cdf_timer/src -I../tutorial/json/single_include/nlohmann 
-CXXFLAGS ?= -std=c++20 -O3
+CXXFLAGS ?= -std=c++20 -O3 # -DJSON_DIAGNOSTICS=1"
 LDFLAGS ?=
 LDLIBS ?=
-TBB_LIBDIR ?=/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/tbb/2021.3.0/lib
+TBB_LIBDIR ?=${mkTbbLib}
 
 
 DEFS :=
@@ -30,9 +37,7 @@ endif
 ifeq ($(USE_TBB),1)
 LDLIBS += -ltbb
 INCLUDES+=-I${mkTbbInc}
-ifneq ($(strip $(TBB_LIBDIR)),)
 LDFLAGS += -L$(TBB_LIBDIR) -Wl,-rpath,$(TBB_LIBDIR)
-endif
 endif
 
 # Enable with: make USE_COMPRESSION=1
@@ -48,6 +53,9 @@ all: $(TARGET)
 $(TARGET): $(OBJ)
 	$(CXX) $(LDFLAGS) $^ -o $@ $(LDLIBS)
 
+$(EXTRA_TARGETS): %: %.o $(COMMON_OBJ)
+	$(CXX) $(LDFLAGS) $^ -o $@ $(LDLIBS)
+
 %.o: %.cpp
 	$(CXX) $(CXXFLAGS) $(DEFS) $(INCLUDES) -c $< -o $@
 
@@ -55,8 +63,8 @@ run: $(TARGET)
 	./$(TARGET)
 
 clean:
-	rm  $(TARGET)
+	rm -f $(TARGET) $(OBJ) $(EXTRA_TARGETS) $(EXTRA_TARGETS:=.o)
 
 distclean: clean
-	rm  $(OBJ)
+
 
