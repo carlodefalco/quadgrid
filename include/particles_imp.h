@@ -8,10 +8,11 @@ void
 particles_t::p2g
 (std::map<std::string, std::vector<double>> & vars,
  std::initializer_list<str> const & pvarnames,
- std::initializer_list<str> const & gvarnames) const {
+ std::initializer_list<str> const & gvarnames,
+ bool apply_mass) const {
   using strlist = std::initializer_list<str> const &;
   p2g<strlist, strlist>
-    (vars, pvarnames, gvarnames);
+    (vars, pvarnames, gvarnames, apply_mass);
 }
 
 template<typename GT, typename PT>
@@ -19,14 +20,15 @@ void
 particles_t::p2g
 (std::map<std::string, std::vector<double>> & vars,
  PT const & pvarnames,
- GT const & gvarnames) const {
+ GT const & gvarnames,
+ bool apply_mass) const {
 
   using idx_t = quadgrid_t<std::vector<double>>::idx_t;
   double N = 0.0, xx = 0.0, yy = 0.0;
 
 
   for (std::size_t ivar = 0; ivar < std::size(gvarnames); ++ivar) {
-    auto & gvar = vars[getkey(gvarnames, ivar)];
+    auto & gvar = vars.at (getkey(gvarnames, ivar));
     auto const & dprop = dprops.at (getkey(pvarnames, ivar));
 
     for (idx_t ip = 0; ip < this->num_particles; ++ip) {
@@ -40,6 +42,16 @@ particles_t::p2g
     }
   }
 
+  if (apply_mass) {
+    if (M.size () != static_cast<std::size_t> (grid.num_global_nodes ()))
+      std::cerr << "Mass matrix has wrong size, call build_mass ()" << std::endl;
+
+    for (std::size_t ivar = 0; ivar < std::size (gvarnames); ++ivar) {
+      auto & gvar = vars.at (getkey (gvarnames, ivar));
+      for (std::size_t ii = 0; ii < M.size (); ++ii)
+        gvar[ii] /= M[ii];
+    }
+  }
 }
 
 
@@ -50,10 +62,11 @@ particles_t::p2gd
  std::initializer_list<str> const & pxvarnames,
  std::initializer_list<str> const & pyvarnames,
  std::string const &area,
- std::initializer_list<str> const & gvarnames) const {
+ std::initializer_list<str> const & gvarnames,
+ bool apply_mass) const {
   using strlist = std::initializer_list<str> const &;
   p2gd<strlist, strlist>
-    (vars, pxvarnames, pyvarnames, area, gvarnames);
+    (vars, pxvarnames, pyvarnames, area, gvarnames, apply_mass);
 }
 
 
@@ -64,13 +77,14 @@ particles_t::p2gd
  PT const & pxvarnames,
  PT const & pyvarnames,
  std::string const &area,
- GT const & gvarnames) const {
+ GT const & gvarnames,
+ bool apply_mass) const {
 
   using idx_t = quadgrid_t<std::vector<double>>::idx_t;
   double xx = 0.0, yy = 0.0, Nx = 0.0, Ny = 0.0;
 
   for (std::size_t ivar = 0; ivar < std::size (gvarnames); ++ivar) {
-    auto & gvar = vars[getkey(gvarnames, ivar)];
+    auto & gvar = vars.at(getkey(gvarnames, ivar));
     auto const & dpropx = dprops.at (getkey(pxvarnames, ivar));
     auto const & dpropy = dprops.at (getkey(pyvarnames, ivar));
     auto const & dproparea = dprops.at (area);
@@ -88,7 +102,16 @@ particles_t::p2gd
 
   }
 
+  if (apply_mass) {
+    if (M.size () != static_cast<std::size_t> (grid.num_global_nodes ()))
+      std::cerr << "Mass matrix has wrong size, call build_mass ()" << std::endl;
 
+    for (std::size_t ivar = 0; ivar < std::size (gvarnames); ++ivar) {
+      auto & gvar = vars.at (getkey (gvarnames, ivar));
+      for (std::size_t ii = 0; ii < M.size (); ++ii)
+        gvar[ii] /= M[ii];
+    }
+  }
 }
 
 template<typename str>
@@ -96,9 +119,10 @@ void
 particles_t::g2p
 (const std::map<std::string, std::vector<double>> & vars,
  std::initializer_list<str> const & gvarnames,
- std::initializer_list<str> const & pvarnames) {
+ std::initializer_list<str> const & pvarnames,
+ bool apply_mass) {
   using strlist = std::initializer_list<str> const &;
-  g2p<strlist, strlist> (vars, gvarnames, pvarnames);
+  g2p<strlist, strlist> (vars, gvarnames, pvarnames, apply_mass);
 }
 
 
@@ -153,7 +177,11 @@ void
 particles_t::g2p
 (const std::map<std::string, std::vector<double>>& vars,
  GT const & gvarnames,
- PT const & pvarnames) {
+ PT const & pvarnames,
+ bool apply_mass) {
+
+  if (apply_mass && M.size () != static_cast<std::size_t> (grid.num_global_nodes ()))
+    std::cerr << "Mass matrix has wrong size, call build_mass ()" << std::endl;
 
   using idx_t = particles_t::idx_t;
   double N = 0.0, xx = 0.0, yy = 0.0;
@@ -168,7 +196,9 @@ particles_t::g2p
       yy = y[ip];
       auto icell = grid[ptcl_to_grd[ip]];
       for (idx_t inode = 0; inode < nodes_per_cell; ++inode) {
-    	N = icell.shp(xx, yy, inode);
+    	N = apply_mass ?
+          icell.shp(xx, yy, inode) * M[icell.gt(inode)] :
+          icell.shp(xx, yy, inode);
         dprop[ip]      += N * gvar[icell.gt(inode)];
       }
     }
@@ -191,10 +221,11 @@ particles_t::g2pd
 (const std::map<std::string, std::vector<double>>& vars,
  std::initializer_list<str> const & gvarnames,
  std::initializer_list<str> const & pxvarnames,
- std::initializer_list<str> const & pyvarnames) {
+ std::initializer_list<str> const & pyvarnames,
+ bool apply_mass) {
   using strlist = std::initializer_list<str> const &;
   g2pd<strlist, strlist> (vars, gvarnames, pxvarnames,
-                          pyvarnames);
+                          pyvarnames, apply_mass);
 }
 
 // //! @brief Template class for the implementation
@@ -250,7 +281,11 @@ particles_t::g2pd
 (const std::map<std::string, std::vector<double>>& vars,
  GT const & gvarnames,
  PT const & pxvarnames,
- PT const & pyvarnames) {
+ PT const & pyvarnames,
+ bool apply_mass) {
+
+  if (apply_mass && M.size () != static_cast<std::size_t> (grid.num_global_nodes ()))
+    std::cerr << "Mass matrix has wrong size, call build_mass ()" << std::endl;
 
   using idx_t = quadgrid_t<std::vector<double>>::idx_t;
   double Nx = 0.0, Ny = 0.0, xx = 0.0, yy = 0.0;
@@ -267,8 +302,12 @@ particles_t::g2pd
       yy = y[ip];
       auto icell = grid[ptcl_to_grd[ip]];
       for (idx_t inode = 0; inode < nodes_per_cell; ++inode) {
-        Nx = icell.shg(xx, yy, 0, inode);
-        Ny = icell.shg(xx, yy, 1, inode);
+        Nx = apply_mass ?
+          icell.shg(xx, yy, 0, inode) * M[icell.gt(inode)] :
+          icell.shg(xx, yy, 0, inode);
+        Ny = apply_mass ?
+          icell.shg(xx, yy, 1, inode) * M[icell.gt(inode)] :
+          icell.shg(xx, yy, 1, inode);
         dpropx[ip] += Nx * gvar[icell.gt(inode)];
         dpropy[ip] += Ny * gvar[icell.gt(inode)];
       }

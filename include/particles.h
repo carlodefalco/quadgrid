@@ -39,6 +39,7 @@ particles_t {
   //! `double` type quantities associated with the particles.
   std::map<std::string, std::vector<double>> dprops;
 
+  std::vector<double> M; //!< Mass matrix to be used for transfers if required.
   std::map<idx_t, std::vector<idx_t>> grd_to_ptcl;   //!< grid->particles connectivity.
   std::vector<idx_t> ptcl_to_grd;                    //!< particles->grid connectivity.
   std::vector<idx_t> ptcl_grd_color;                 //!< color of particle's cell.
@@ -116,6 +117,8 @@ particles_t {
     j["x"].get_to<std::vector<double>> (x);
     j["y"].get_to<std::vector<double>> (y);
     j["num_particles"].get_to<idx_t> (num_particles);
+
+    init_particle_mesh ();
   }
 
   //! @brief Constructor with default position generators.
@@ -216,15 +219,26 @@ particles_t {
   void
   init_particle_mesh ();
 
-  //! Updates the`ptcl_to_grd` map only, without changing
+  //! @brief Updates the`ptcl_to_grd` map only, without changing
   //  `grd_to_ptcl`, if not needed.
   void
   update_ptcl_to_grd ();
   
+
+
+void
+  build_mass (){
+    M = grid.build_mass();
+  }
+
+
+
+
+
   //! @brief Mark particles by cell color
 
-  void
-  mark_by_cell_color ();
+  // void
+  // mark_by_cell_color ();
 
   //! @brief Reorder coordinates an properties according to the ordering vvector.
   void
@@ -290,8 +304,9 @@ particles_t {
   //! and use the same field names for particle and
   //! grid variables.
   void
-  p2g (std::map<std::string, std::vector<double>> & vars ) const {
-    p2g (vars, vars, vars);
+  p2g (std::map<std::string, std::vector<double>> & vars,
+       bool apply_mass = false) const {
+    p2g (vars, vars, vars, apply_mass);
   }
 
   //! @brief Map particle variables to the grid.
@@ -304,13 +319,15 @@ particles_t {
   void
   p2g (std::map<std::string, std::vector<double>> & vars,
        PT const & pvarnames,
-       GT const & gvarnames) const;
+       GT const & gvarnames,
+       bool apply_mass = false) const;
 
   template<typename str>
   void
   p2g (std::map<std::string, std::vector<double>> & vars,
        std::initializer_list<str> const & pvarnames,
-       std::initializer_list<str> const & gvarnames) const;
+       std::initializer_list<str> const & gvarnames,
+       bool apply_mass = false) const;
 
   template<typename GT, typename PT>
   void
@@ -318,7 +335,8 @@ particles_t {
         PT const & pxvarnames,
         PT const & pyvarnames,
         std::string const &area,
-        GT const & gvarnames) const;
+        GT const & gvarnames,
+        bool apply_mass = false) const;
 
   template<typename str>
   void
@@ -326,38 +344,44 @@ particles_t {
         std::initializer_list<str> const & pxvarnames,
         std::initializer_list<str> const & pyvarnames,
         std::string const & area,
-        std::initializer_list<str> const & gvarnames) const;
+        std::initializer_list<str> const & gvarnames,
+        bool apply_mass = false) const;
 
   void
-  g2p (const std::map<std::string, std::vector<double>>& vars) {
-    g2p (vars, vars, vars);
+  g2p (const std::map<std::string, std::vector<double>>& vars,
+       bool apply_mass = false) {
+    g2p (vars, vars, vars, apply_mass);
   }
 
   template<typename str>
   void
   g2p (const std::map<std::string, std::vector<double>>& vars,
        std::initializer_list<str> const & gvarnames,
-       std::initializer_list<str> const & pvarnames);
+       std::initializer_list<str> const & pvarnames,
+       bool apply_mass = false);
 
   template<typename GT, typename PT>
   void
   g2p (const std::map<std::string, std::vector<double>>& vars,
        GT const & gvarnames,
-       PT const & pvarnames);
+       PT const & pvarnames,
+       bool apply_mass = false);
 
   template<typename GT, typename PT>
   void
   g2pd (const std::map<std::string, std::vector<double>>& vars,
         GT const & gvarnames,
         PT const & pxvarnames,
-        PT const & pyvarnames);
+        PT const & pyvarnames,
+        bool apply_mass = false);
 
   template<typename str>
   void
   g2pd (const std::map<std::string, std::vector<double>>& vars,
         std::initializer_list<str> const & gvarnames,
         std::initializer_list<str> const &pxvarnames,
-        std::initializer_list<str> const & pyvarnames );
+        std::initializer_list<str> const & pyvarnames,
+        bool apply_mass = false);
 
 };
 
@@ -387,9 +411,22 @@ public :
     : ptcl_to_grd(ptcl_to_grd_), x(x_), y(y_), hx(hx_), hy(hy_), nrows(nrows_) { }
 
   void operator() (particles_t::idx_t ii) {
-    ptcl_to_grd[ii] = quadgrid_t<COORD_t>::sub2gind (static_cast<idx_t> (std::floor (y[ii] / hy)),
-						     static_cast<idx_t> (std::floor (x[ii] / hx)),
-						     nrows);
+    idx_t c = static_cast<idx_t> (std::floor (x[ii] / hx));
+    idx_t r = static_cast<idx_t> (std::floor (y[ii] / hy));
+
+    // same correction as in particles_t::init_particle_mesh:
+    // enforce c * hx <= x < (c + 1) * hx (and the same for y)
+    if (x[ii] < c * hx)
+      --c;
+    else if (x[ii] >= (c + 1) * hx)
+      ++c;
+
+    if (y[ii] < r * hy)
+      --r;
+    else if (y[ii] >= (r + 1) * hy)
+      ++r;
+
+    ptcl_to_grd[ii] = quadgrid_t<COORD_t>::sub2gind (r, c, nrows);
   }
 };
 

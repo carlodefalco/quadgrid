@@ -1,6 +1,33 @@
 //#include "quadgrid_cpp.h"// Da rimuovere
 
 template <class T>
+std::vector<double>
+quadgrid_t<T>::build_mass() const{
+
+std::vector<double> M(num_global_nodes());
+
+std::vector<double> const & knot_vect_x = knot_vector_x();
+std::vector<double> const & knot_vect_y = knot_vector_y();
+
+for(idx_t inode=0; inode<num_global_nodes();++inode){
+  // Integral of the 1D Bsplines of degree p
+  double I_x= (knot_vect_x[gind2col(inode,num_dof_y())+ px() +1] - knot_vect_x[gind2col(inode,num_dof_y())]) / (px()+1);
+  double I_y= (knot_vect_y[gind2row(inode,num_dof_y())+ py() +1] - knot_vect_y[gind2row(inode,num_dof_y())]) / (py()+1);
+
+  M[inode] = I_x * I_y;
+}
+
+return M;
+}
+
+
+
+
+
+
+
+
+template <class T>
 typename quadgrid_t<T>::cell_iterator
 quadgrid_t<T>::begin_cell_sweep () {
   current_cell.reset ();
@@ -17,7 +44,7 @@ quadgrid_t<T>::begin_cell_sweep () const {
 }
 
 
-// Non so se sia utile, inoltre p e r sono fissati dall'inizio
+// Non so se sia utile, inoltre p e r rimangono fissati, volendo cambiare
 
 template <class T>
 void
@@ -280,9 +307,25 @@ quadgrid_t<T>::vtk_export (const char *filename,
   const idx_t nx = num_cols ();
   const idx_t ny = num_rows ();
   const idx_t num_points_y = ny + 1;
-  std::vector<double> z_on_grid ((nx + 1) * (ny + 1), 0.0);
+  const std::size_t num_dofs = static_cast<std::size_t> (num_global_nodes ());
 
-  const auto & z_coeff = f.at ("Z");
+  // Each field holds B-spline coefficients and is evaluated at the grid vertices.
+  // Fields whose size differs from the number of dofs are skipped.
+  std::map<std::string, std::vector<double>> on_grid;
+  for (auto const & ff : f) {
+    if (ff.second.size () != num_dofs) {
+      std::cerr << "quadgrid_t::vtk_export: field " << ff.first << " has "
+                << ff.second.size () << " values instead of " << num_dofs
+                << ", skipped" << std::endl;
+      continue;
+    }
+    on_grid[ff.first].assign ((nx + 1) * (ny + 1), 0.0);
+  }
+
+  // (coefficients, values on the grid) pairs, to avoid map lookups in the loop
+  std::vector<std::pair<const T *, std::vector<double> *>> fields;
+  for (auto & og : on_grid)
+    fields.emplace_back (&f.at (og.first), &og.second);
   for (idx_t ii = 0; ii <= ny; ++ii) {
     double tol=1e-3;
     idx_t ridx = ii;
@@ -297,7 +340,7 @@ quadgrid_t<T>::vtk_export (const char *filename,
         cidx= nx-1;
         x= x-tol;
       }
-      double z = 0.0;
+      const idx_t ipoint = quadgrid_t::sub2gind (ii, jj, num_points_y);
 
       for (idx_t inode = 0; inode < nodes_per_cell (); ++inode) {
         const idx_t gidx = quadgrid_t::gt (inode, cidx, ridx,
@@ -306,18 +349,17 @@ quadgrid_t<T>::vtk_export (const char *filename,
                                            grid_properties.py,
                                            grid_properties.rx,
                                            grid_properties.ry);
-        if (gidx >= 0 && static_cast<std::size_t> (gidx) < z_coeff.size ()) {
-          z += quadgrid_t::shp (x, y, inode,
-                                cidx, ridx,
-                                grid_properties.px,
-                                grid_properties.py,
-                                grid_properties.rx,
-                                grid_properties.ry,
-                                grid_properties.knot_vect_x,
-                                grid_properties.knot_vect_y) * z_coeff[gidx];
-        }
+        const double N = quadgrid_t::shp (x, y, inode,
+                                          cidx, ridx,
+                                          grid_properties.px,
+                                          grid_properties.py,
+                                          grid_properties.rx,
+                                          grid_properties.ry,
+                                          grid_properties.knot_vect_x,
+                                          grid_properties.knot_vect_y);
+        for (auto & fld : fields)
+          (*fld.second)[ipoint] += N * (*fld.first)[gidx];
       }
-      z_on_grid[quadgrid_t::sub2gind (ii, jj, num_points_y)] = z;
     }
   }
 
@@ -328,16 +370,29 @@ quadgrid_t<T>::vtk_export (const char *filename,
     <StructuredGrid WholeExtent=\"0 " << nx << " 0 " << ny << " 0 0\">\n \
       <Piece Extent=\"0 " << nx << " 0 " << ny << " 0 0\">\n";
 
-  ofs << "      <PointData Scalars=\"Z\">\n";
-  ofs << "        <DataArray type=\"Float64\" Name=\"Z\" format=\"ascii\">\n        ";
-  for (idx_t ii = 0; ii <= ny; ++ii) {
-    for (idx_t jj = 0; jj <= nx; ++jj) {
-      ofs << z_on_grid[quadgrid_t::sub2gind (ii, jj, num_points_y)] << " ";
+  // Active scalar: Z if present, otherwise the first field
+  if (on_grid.empty ())
+    ofs << "      <PointData>\n";
+  else
+    ofs << "      <PointData Scalars=\""
+        << (on_grid.count ("Z") ? std::string ("Z") : on_grid.begin ()->first)
+        << "\">\n";
+
+  for (auto const & og : on_grid) {
+    ofs << "        <DataArray type=\"Float64\" Name=\"" << og.first << "\" format=\"ascii\">\n        ";
+    for (idx_t ii = 0; ii <= ny; ++ii) {
+      for (idx_t jj = 0; jj <= nx; ++jj) {
+        ofs << og.second[quadgrid_t::sub2gind (ii, jj, num_points_y)] << " ";
+      }
     }
+    ofs << std::endl << "        </DataArray>" << std::endl;
   }
-  ofs << std::endl << "        </DataArray>" << std::endl;
 
   ofs << "      </PointData>\n";
+
+  // Point elevation: Z if present, otherwise 0
+  auto const iz = on_grid.find ("Z");
+  const std::vector<double> * z_on_grid = (iz != on_grid.end ()) ? &iz->second : nullptr;
 
   ofs << "      <Points>\n        <DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">\n";
   for (idx_t ii = 0; ii <= ny; ++ii) {
@@ -347,7 +402,7 @@ quadgrid_t<T>::vtk_export (const char *filename,
           << hx () * jj << " "
           << hy () * ii << " "
           //<< " 0 ";
-          << z_on_grid[quadgrid_t::sub2gind (ii, jj, num_points_y)] << " ";
+          << (z_on_grid ? (*z_on_grid)[quadgrid_t::sub2gind (ii, jj, num_points_y)] : 0.0) << " ";
     }
     ofs << std::endl;
   }

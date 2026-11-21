@@ -87,7 +87,7 @@ vx=vx(:);
 %tmp = 1e-3*(2*pi*(x-1));
 %vy=tmp(:);
 
-in.grid_vars = struct ('vx', vx, 'vy', vy);% 'rho', zeros(num_global_nodes, 1));
+in.grid_vars = struct ('vx', vx, 'vy', vy,'rho', zeros(num_global_nodes, 1));
 
 %% generate particles and assign position and properties
 
@@ -97,8 +97,8 @@ in.y             = randn(in.num_particles, 1) * .2/6 + 1.5;
 tmp  = [0:numel(in.x)-1];
 in.iprops.label  = tmp(:);
 
-in.dprops = struct ('VX', zeros(in.num_particles, 1), 'VY', zeros(in.num_particles, 1));
-% 'M',  2*pi*(.2/6)^2*ones(in.num_particles, 1)/in.num_particles,
+in.dprops = struct ('M',  2*pi*(.2/6)^2*ones(in.num_particles, 1)/in.num_particles,'VX', zeros(in.num_particles, 1), 'VY', zeros(in.num_particles, 1));
+% 
 
 %% grid and particles are read separately but can be stored in the same file
 str = jsonencode (in);

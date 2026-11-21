@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
+#include <iostream>
 #include <json.hpp>
 #include <map>
 #ifdef USE_MPI_H
@@ -15,6 +16,8 @@
 #define MPI_Comm_size(x, y) { *y = 0; }
 #define MPI_Comm_rank(x, y) { *y = 0; }
 #endif
+#include <cmath>
+#include <cstdlib>
 #include <vector>
 #include "tbasisfun.h"
 
@@ -53,6 +56,7 @@ public:
     
   };
 
+//n num intervals
   std::vector<double> Init_knot_vector(double h, idx_t n, idx_t p, idx_t r) const{
   std::vector<double> grid_nodes(n+1);
 
@@ -102,6 +106,11 @@ public:
   gind2row (idx_t idx, idx_t numrows) {
     return  (idx % numrows);
   }
+
+
+std::vector<double> build_mass() const;
+
+
 /*
   static idx_t
   gt (idx_t inode, idx_t cidx, idx_t ridx, idx_t numrows) {
@@ -143,7 +152,7 @@ public:
 //This version takes the row and col indexes of the cell
   static idx_t gt (idx_t inode, idx_t cidx, idx_t ridx, idx_t N_dof_y, idx_t px, idx_t py, idx_t rx, idx_t ry) {
     if (inode <0 || inode >= (px+1)*(py+1))
-    return -1;// or std::assert
+      std::abort();//return -1;// or std::assert
 
     idx_t ii=cell2span(ridx,py,ry);
     idx_t jj=cell2span(cidx,px,rx);
@@ -261,7 +270,7 @@ else{
     
     using namespace bspline;
     if (inode <0 || inode >= (px+1)*(py+1))
-      return -1;// or std::assert
+      return std::nan("");// or std::assert
 
     idx_t ii=cell2span(r,py,ry);
     idx_t jj=cell2span(c,px,rx);
@@ -287,7 +296,7 @@ else{
       std::vector<double> const  & knot_vect_x, std::vector<double> const & knot_vect_y) {
    using namespace bspline;
     if (inode <0 || inode >= (px+1)*(py+1))
-      return -1;// or std::assert
+      return std::nan("");// or std::assert
     //std::assert(idir==0 || idir==1)
 
     idx_t ii=cell2span(r,py,ry);
@@ -312,7 +321,7 @@ else if(idir==1){//y-deriv
 return onebasisfunder(y,py,Span_y_begin, Span_y_end)*onebasisfun(x,px,Span_x_begin, Span_x_end);
 
 }
-return -1;
+return std::nan("");
 }
 
 
@@ -439,13 +448,13 @@ return -1;
     // const neighbor_iterator
     // begin_neighbor_sweep () const;
 
-    neighbor_iterator
-    end_neighbor_sweep ()
-    { return neighbor_iterator (); };
+    // neighbor_iterator
+    // end_neighbor_sweep ()
+    // { return neighbor_iterator (); };
 
-    const neighbor_iterator
-    end_neighbor_sweep () const
-    { return neighbor_iterator (); };
+    // const neighbor_iterator
+    // end_neighbor_sweep () const
+    // { return neighbor_iterator (); };
 
     idx_t
     get_local_cell_idx () const
@@ -583,6 +592,10 @@ return -1;
   set_sizes (idx_t numrows, idx_t numcols,
              double hx, double hy);// Poi devo riaggiornare il knot_vector (fatto)
 
+  //! @brief Export fields to a VTK StructuredGrid file (.vts).
+
+  //! Each field holds B-spline coefficients and is evaluated at the grid
+  //! vertices; "Z", if present, is also used as the point elevation.
   void
   vtk_export (const char *filename,
               const std::map<std::string,
@@ -623,11 +636,6 @@ return -1;
   idx_t
   num_global_cells () const;
 
-  idx_t N_dof_x() const
-  {return grid_properties.num_dof_x;};
-
-  idx_t N_dof_y() const
-  {return grid_properties.num_dof_y;};
 
   idx_t px() const {return grid_properties.px;}
   idx_t py() const {return grid_properties.py;}

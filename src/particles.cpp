@@ -4,8 +4,8 @@
 #include <random>
 
 #include <counter.h>
-#include <quadgrid_cpp.h>
-#include <particles.h>
+#include "quadgrid_cpp.h"
+#include "particles.h"
 
 double
 particles_t::default_x_generator () {
@@ -113,6 +113,20 @@ particles_t::init_particle_mesh () {
   for (auto ii = 0; ii < this->num_particles; ++ii) {
     idx_t c = static_cast<idx_t> (std::floor (x[ii] / grid.hx ()));
     idx_t r = static_cast<idx_t> (std::floor (y[ii] / grid.hy ()));
+
+    // Near a knot, rounding in x / hx can put the particle one cell off.
+    // Enforce c * hx <= x < (c + 1) * hx, i.e. the half-open intervals
+    // used by the basis functions; the knots are computed as in
+    // quadgrid_t::Init_knot_vector, so the comparison is exact.
+    if (x[ii] < c * grid.hx ())
+      --c;
+    else if (x[ii] >= (c + 1) * grid.hx ())
+      ++c;
+
+    if (y[ii] < r * grid.hy ())
+      --r;
+    else if (y[ii] >= (r + 1) * grid.hy ())
+      ++r;
 
     idx_t global_cell_idx= grid.sub2gind (r, c);
     grd_to_ptcl[global_cell_idx].push_back (ii);
