@@ -108,6 +108,7 @@ particles_t {
 
   //! Grid data may be stored in the same `json` object but must be read
   //! separately before invoking this constructor.
+  //! Calls init_particle_mesh (): the positions must satisfy its precondition.
   particles_t (const nlohmann::json &j,
                const quadgrid_t<std::vector<double>>& grid_)
     :  grid(grid_)
@@ -138,6 +139,7 @@ particles_t {
   //! Distributes particles based on the given vectors
   //! `xv` and `yv`. The vectors are copied, and left unchangend
   //! they can be deleted to reclaim memory if needed.
+  //! Calls init_particle_mesh (): the positions must satisfy its precondition.
   //! @param n number of particles
   //! @param grid_ quadgrid_t object, sizes need to have been already set up.
   //! @param ipropnames keys for entries in the particles_t::iprops map.
@@ -155,6 +157,7 @@ particles_t {
   //! Distributes particles based on the given generator functions
   //! `xgen` and `ygen`. Each call to these functions should return
   //! the x- and y-coordinate of a new particle.
+  //! Calls init_particle_mesh (): the positions must satisfy its precondition.
   //! @param n number of particles
   //! @param grid_ quadgrid_t object, sizes need to have been already set up.
   //! @param ipropnames keys for entries in the particles_t::iprops map.
@@ -216,6 +219,9 @@ particles_t {
 
   //! Builds/updates the `grd_to_ptcl` and `ptcl_to_grd` maps.
   //! Must be used whenever particles cross cell boundaries.
+  //! @pre Every particle must lie inside the grid:
+  //! 0 <= x < num_cols * hx and 0 <= y < num_rows * hy.
+  //! This is not checked: a particle outside gives an invalid cell index.
   void
   init_particle_mesh ();
 

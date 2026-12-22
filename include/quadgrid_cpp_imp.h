@@ -94,6 +94,7 @@ quadgrid_t<T>::cell_iterator::operator++ () {
 template <class T>
 const typename quadgrid_t<T>::cell_t&
 quadgrid_t<T>::operator[] (idx_t tmp) const {
+  assert (tmp >= 0);
   assert (tmp <= (current_cell.end_cell_row () +
                   current_cell.num_rows () * current_cell.end_cell_col ()));
   current_cell.rowidx = tmp % current_cell.num_rows ();

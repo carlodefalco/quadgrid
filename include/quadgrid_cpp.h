@@ -2,6 +2,7 @@
 #define QUADGRID_H
 
 #include <algorithm>
+#include <cassert>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -151,8 +152,7 @@ std::vector<double> build_mass() const;
 // Return global index of the BSpline coefficient 
 //This version takes the row and col indexes of the cell
   static idx_t gt (idx_t inode, idx_t cidx, idx_t ridx, idx_t N_dof_y, idx_t px, idx_t py, idx_t rx, idx_t ry) {
-    if (inode <0 || inode >= (px+1)*(py+1))
-      std::abort();//return -1;// or std::assert
+    assert (inode >= 0 && inode < (px+1)*(py+1));
 
     idx_t ii=cell2span(ridx,py,ry);
     idx_t jj=cell2span(cidx,px,rx);
@@ -269,8 +269,7 @@ else{
     {
     
     using namespace bspline;
-    if (inode <0 || inode >= (px+1)*(py+1))
-      return std::nan("");// or std::assert
+    assert (inode >= 0 && inode < (px+1)*(py+1));
 
     idx_t ii=cell2span(r,py,ry);
     idx_t jj=cell2span(c,px,rx);
@@ -295,9 +294,8 @@ else{
        idx_t c, idx_t r, idx_t px, idx_t py, idx_t rx, idx_t ry,
       std::vector<double> const  & knot_vect_x, std::vector<double> const & knot_vect_y) {
    using namespace bspline;
-    if (inode <0 || inode >= (px+1)*(py+1))
-      return std::nan("");// or std::assert
-    //std::assert(idir==0 || idir==1)
+    assert (inode >= 0 && inode < (px+1)*(py+1));
+    assert (idir == 0 || idir == 1);
 
     idx_t ii=cell2span(r,py,ry);
     idx_t jj=cell2span(c,px,rx);
@@ -316,12 +314,11 @@ if (idir==0){//x-deriv
 
 return onebasisfun(y,py,Span_y_begin, Span_y_end)*onebasisfunder(x,px,Span_x_begin, Span_x_end);
 }
-else if(idir==1){//y-deriv
+else{//idir==1, y-deriv
 
 return onebasisfunder(y,py,Span_y_begin, Span_y_end)*onebasisfun(x,px,Span_x_begin, Span_x_end);
 
 }
-return std::nan("");
 }
 
 
