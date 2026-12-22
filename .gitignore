@@ -40,3 +40,6 @@
 # Simulation outputs
 *.csv
 *.vts
+
+# Build folders (e.g. LaTeX output)
+build/
