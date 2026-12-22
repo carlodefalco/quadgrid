@@ -1,16 +1,16 @@
 clear all;
 close all;
-clc;
 
 
-dt_medio_fallback = 1.0e-4;  
+
+dt_medio_fallback =  1.0e-3;   % i nomi dei file sono in ms
 
 %% --- Parametri fisici (occhio che devono coincidere con slide.m) 
 g         = 9.81;
 theta_deg = 10.0;             
 theta     = theta_deg * pi / 180.0;
 x_break   = 20.0;              
-x0_cm     =  1.0;             
+x0_cm     =  2.75;             
 
 
 csv_pattern = 'nc_particles_*.csv';
@@ -18,7 +18,7 @@ front_pct   = 95;
 front_width = 0.5;
 
 %% sol analit.
-a_cm       = g * sin(theta);
+a_cm       = g * tan(theta);
 t_break_cm = sqrt(2*(x_break - x0_cm) / a_cm);
 v_break_cm = a_cm * t_break_cm;
 
@@ -31,7 +31,7 @@ x_ana_cm = @(t) ...
     (t >  t_break_cm) .* (x_break + v_break_cm.*(t - t_break_cm));
 
 fprintf('=== Soluzione analitica (centro di massa) ===\n');
-fprintf('a_CdM      = %.4f m/s^2  [= g*sin(%g deg)]\n', a_cm, theta_deg);
+fprintf('a_CdM      = %.4f m/s^2  [= g*tan(%g deg)]\n', a_cm, theta_deg);
 fprintf('t_break_cm = %.4f s      [CdM arriva al raccordo]\n', t_break_cm);
 fprintf('v_break_cm = %.4f m/s    [velocita'' CdM al raccordo]\n\n', v_break_cm);
 
