@@ -3,7 +3,7 @@
  Aggiornamento velocita' particelle con  FLIP/PIC:
    vpx = alpha*(vpx_old + dt*a) + (1-alpha)*v_grid
  La posizione e' advettata con la velocita' di griglia (PIC), piu' stabile.
- Occhio a non abbassare troppo alpha. Diventa molto instabile. Usalo con alpha = 0.95/0.96
+ Occhio a non abbassare troppo alpha. Diventa molto dissipativo. Usalo con alpha = 0.95/0.96
  */
 
 
@@ -17,11 +17,11 @@
 #endif
 #include <fstream>
 #include <functional>
-#include <map>
+#include <map> 
 #include <cmath>
 #include <iostream>
-#include <particles.h>
-#include <quadgrid_cpp.h>
+#include "particles.h"
+#include "quadgrid_cpp.h"
 #include <timer.h>
 #include "mpm_data.h"
 #include "trapfpe.hpp"
@@ -140,7 +140,7 @@ cdf::timer::timer_t my_tymer{};
 
 int main ()
 {
-  const std::string filename="./data/dambreak/DATA.json";
+  const std::string filename="./data/Rochefort/DATA.json";
   DATA data (filename.data());
 
   nlohmann::json j;
@@ -151,6 +151,20 @@ int main ()
   std::cout<<"Il grado usato in x è: "<<grid.px()<<" e in y: "<<grid.py()<<", le regolarità sono: "<<grid.rx()<<" e "<<grid.ry()<<std::endl;
 
   idx_t num_particles = data.x.size();
+
+  // --- Riporta le particelle dentro i confini --------------------------------
+  // Done on the input data, before the particles_t ctor: it calls
+  // init_particle_mesh, which requires every particle inside the grid.
+  double xmax = grid.hx() * grid.num_cols();
+  double ymax = grid.hy() * grid.num_rows();
+  double tol  = 0.05;
+  for (size_t ip = 0; ip < num_particles; ++ip) {
+    if (std::abs(data.x[ip]-xmax) < tol/2 || data.x[ip] > xmax) data.x[ip] = xmax - tol;
+    if (data.x[ip] < 0.)                                         data.x[ip] = 0.;
+    if (std::abs(data.y[ip]-ymax) < tol/2 || data.y[ip] > ymax) data.y[ip] = ymax - tol;
+    if (data.y[ip] < 0.)                                         data.y[ip] = 0.;
+  }
+
   particles_t ptcls (num_particles, {"label"},
                      {"Mp", "Ap","vpx","vpy","mom_px","mom_py","hp",
                          "Vp","F_ext_px","F_ext_py","apx","apy",
@@ -167,17 +181,6 @@ int main ()
   ptcls.dprops["mom_py"] = data.mom_py;
   ptcls.dprops["hp"]     = data.hp;
   ptcls.dprops["Vp"]     = data.Vp;
-
-  // --- Riporta le particelle dentro i confini --------------------------------
-  double xmax = grid.hx() * grid.num_cols();
-  double ymax = grid.hy() * grid.num_rows();
-  double tol  = 0.1;
-  for (size_t ip = 0; ip < num_particles; ++ip) {
-    if (std::abs(ptcls.x[ip]-xmax) < tol/2 || ptcls.x[ip] > xmax) ptcls.x[ip] = xmax - tol;
-    if (ptcls.x[ip] < 0.)                                          ptcls.x[ip] = 0.;
-    if (std::abs(ptcls.y[ip]-ymax) < tol/2 || ptcls.y[ip] > ymax) ptcls.y[ip] = ymax - tol;
-    if (ptcls.y[ip] < 0.)                                          ptcls.y[ip] = 0.;
-  }
 
   ptcls.init_particle_mesh ();
 
@@ -214,7 +217,10 @@ int main ()
   // Peso del blend FLIP/PIC: 1.0 = FLIP puro (poco dissipativo, piu' rumoroso),
   // 0.0 = PIC puro - occhio che è molto disspativo
   const double flip_alpha = 0.95;
+  // const double flip_alpha2 = 0.5;
   const double cfl = 0.09;
+  const double eps=1e-10;
+
 
   std::map<std::string, std::vector<double>>
     vars{
@@ -281,7 +287,6 @@ int main ()
 
   int it = 0;
   const double save_interval_s = 0.25;
-  const double save_time_eps = 1.e-4;
   double next_save_time = 0.0;
   auto format_save_time = [] (double time_value) {
     std::string s = std::to_string (time_value);
@@ -297,7 +302,7 @@ int main ()
 
 
 
-  grid.vtk_export("GRID_forZ.vts", vars);
+  grid.vtk_export("GRID_forZ.vts", {{"Z", vars.at("Z")}});
   dt = 1.0e-5;
 
   while (t < data.T) // data.T
@@ -334,9 +339,11 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
 
       // ----- output csv ------------------------------------------------------
       //my_tymer.tic ("save csv");
-      if (t + save_time_eps >= next_save_time)
+      if (t + 0.5 * dt >= next_save_time)
         {
-          std::string filename = "nc_particles_" + format_save_time (next_save_time) + "s.csv";
+
+         std::string filename = "nc_particles_" + std::to_string (std::lround (next_save_time * 1000)) + "ms.csv";
+
     #ifdef USE_COMPRESSION
           filename = filename + ".gz";
     #endif
@@ -430,10 +437,10 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
 
       // (4) ACCELERAZIONI E VELOCITA' NODALI ----------------------------------
       //my_tymer.tic ("step 4");
-      transform (policy, vars["Ftot_vx"].begin (), vars["Ftot_vx"].end (), vars["Mv"].begin (), vars["avx"].begin (), [] (double x, double y) { return y > 1.e-2 ? x/y : 0.0; });
-      transform (policy, vars["Ftot_vy"].begin (), vars["Ftot_vy"].end (), vars["Mv"].begin (), vars["avy"].begin (), [] (double x, double y) { return y > 1.e-2 ? x/y : 0.0; });
-      transform (policy, vars["mom_vx"].begin (),  vars["mom_vx"].end (),  vars["Mv"].begin (), vars["vvx"].begin (), [] (double x, double y) { return y > 1.e-2 ? x/y : 0.0; });
-      transform (policy, vars["mom_vy"].begin (),  vars["mom_vy"].end (),  vars["Mv"].begin (), vars["vvy"].begin (), [] (double x, double y) { return y > 1.e-2 ? x/y : 0.0; });
+      transform (policy, vars["Ftot_vx"].begin (), vars["Ftot_vx"].end (), vars["Mv"].begin (), vars["avx"].begin (), [=] (double x, double y) { return y > eps ? x/y : 0.0; });
+      transform (policy, vars["Ftot_vy"].begin (), vars["Ftot_vy"].end (), vars["Mv"].begin (), vars["avy"].begin (), [=] (double x, double y) { return y > eps ? x/y : 0.0; });
+      transform (policy, vars["mom_vx"].begin (),  vars["mom_vx"].end (),  vars["Mv"].begin (), vars["vvx"].begin (), [=] (double x, double y) { return y > eps ? x/y : 0.0; });
+      transform (policy, vars["mom_vy"].begin (),  vars["mom_vy"].end (),  vars["Mv"].begin (), vars["vvy"].begin (), [=] (double x, double y) { return y > eps ? x/y : 0.0; });
       //my_tymer.toc ("step 4");
 
       // (5) CONDIZIONI AL CONTORNO --------------------------------------------
@@ -492,6 +499,9 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
       transform (policy, ptcls.dprops["vpy"].begin (), ptcls.dprops["vpy"].end (),
                  ptcls.dprops["apy"].begin (), ptcls.dprops["vpy"].begin (),
                  [=] (double v, double a) { return v + dt * a; });
+
+
+
       // blend con PIC (vpxL/vpyL)
       transform (policy, ptcls.dprops["vpx"].begin (), ptcls.dprops["vpx"].end (),
                  ptcls.dprops["vpxL"].begin (), ptcls.dprops["vpx"].begin (),
@@ -499,6 +509,13 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
       transform (policy, ptcls.dprops["vpy"].begin (), ptcls.dprops["vpy"].end (),
                  ptcls.dprops["vpyL"].begin (), ptcls.dprops["vpy"].begin (),
                  [=] (double vflip, double vpic) { return flip_alpha*vflip + (1.0-flip_alpha)*vpic; });
+
+      // for(int ip=num_particles-3*120; ip<num_particles; ++ip){
+      //   ptcls.dprops["vpx"][ip]=ptcls.dprops["vpx"][ip] * flip_alpha2 + (1.0-flip_alpha2)*ptcls.dprops["vpxL"][ip];
+      //   ptcls.dprops["vpy"][ip]=ptcls.dprops["vpy"][ip] * flip_alpha2 + (1.0-flip_alpha2)*ptcls.dprops["vpyL"][ip];
+      // }
+
+
 
       // posizione: advezione con la velocita' di griglia (PIC)
       transform (policy, ptcls.x.begin (), ptcls.x.end (), ptcls.dprops["vpxL"].begin (),
@@ -575,10 +592,10 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
 
 
       // Clamp di Ap a un minimo fisico
-      const double Ap0 = 0.03;
+      const double Ap0 = 3e-5;
       transform (policy, ptcls.dprops["Ap"].begin(), ptcls.dprops["Ap"].end(),
                  ptcls.dprops["Ap"].begin(),
-                 [Ap0](double a) { return std::max(a, Ap0/1000 ); });
+                 [Ap0](double a) { return std::max(a, Ap0); });
 
       // hp = Mp / (rho * Ap)
       transform (policy, ptcls.dprops["Mp"].begin(), ptcls.dprops["Mp"].end(),
@@ -597,10 +614,10 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
       transform (policy, ptcls.dprops["vpx"].begin (), ptcls.dprops["vpx"].end (), ptcls.dprops["vpy"].begin (), norm_v.begin (), [] (double x, double y) { return std::sqrt (x*x + y*y); });
       transform (policy, ptcls.dprops["vpx"].begin (), ptcls.dprops["vpx"].end (), ptcls.dprops["hp"].begin (), ptcls.dprops["Fb_x"].begin (),
                  [&] (double x, double y) { return 0.0 * data.FRICTION_ON * (data.rho * data.g * y * std::tan(fric_ang) + data.rho * data.g * x * x / data.xi) * x; });
-      transform (policy, ptcls.dprops["Fb_x"].begin (), ptcls.dprops["Fb_x"].end (), norm_v.begin (), ptcls.dprops["Fb_x"].begin (), [] (double x, double y) { return y > 1.e-2 ? x/y : 0.0; });
+      transform (policy, ptcls.dprops["Fb_x"].begin (), ptcls.dprops["Fb_x"].end (), norm_v.begin (), ptcls.dprops["Fb_x"].begin (), [=] (double x, double y) { return y > 1e-4 ? x/y : 0.0; });
       transform (policy, ptcls.dprops["vpy"].begin (), ptcls.dprops["vpy"].end (), ptcls.dprops["hp"].begin (), ptcls.dprops["Fb_y"].begin (),
                  [&] (double x, double y) { return 0.0 * data.FRICTION_ON * (data.rho * data.g * y * std::tan(fric_ang) + data.rho * data.g * x * x / data.xi) * x; });
-      transform (policy, ptcls.dprops["Fb_y"].begin (), ptcls.dprops["Fb_y"].end (), norm_v.begin (), ptcls.dprops["Fb_y"].begin (), [] (double x, double y) { return y > 1.e-2 ? x/y : 0.0; });
+      transform (policy, ptcls.dprops["Fb_y"].begin (), ptcls.dprops["Fb_y"].end (), norm_v.begin (), ptcls.dprops["Fb_y"].begin (), [=] (double x, double y) { return y > 1e-4 ? x/y : 0.0; });
       //my_tymer.toc ("step 7b");
 
       // (8) AGGIORNAMENTO SFORZI PARTICELLE (USL) -----------------------------
@@ -630,7 +647,7 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
 
   //my_tymer.print_report ();
 
-  std::string filename2 = "nc_particles_final_instant.csv";
+  std::string filename2 = "nc_particles_4s.csv";
   std::ofstream OF (filename2.c_str ());
   ptcls.print<particles_t::output_format::csv>(OF);
 

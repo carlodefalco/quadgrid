@@ -9,7 +9,7 @@ SRC := $(TARGET).cpp $(COMMON_SRC)
 OBJ := $(SRC:.cpp=.o)
 
 # Other mains, built with `make <name>` (one target per file <name>.cpp)
-EXTRA_TARGETS := optim_par_corr_new debug_front
+EXTRA_TARGETS := optim_par_corr_new debug_front optim_par_corr_7
 
 INCLUDES := -I. -I../include -I../tutorial/cdf_timer/src -I../tutorial/json/single_include/nlohmann 
 CXXFLAGS ?= -std=c++20 -O3 # -DJSON_DIAGNOSTICS=1"
@@ -24,6 +24,12 @@ DEFS :=
 # Enable with: make TRAP_FPE=1
 ifeq ($(TRAP_FPE),1)
 CXXFLAGS += -DFPE_ABORT
+endif
+
+
+# Disable the library assert checks with: make NDEBUG=1
+ifeq ($(NDEBUG),1)
+DEFS += -DNDEBUG
 endif
 
 
