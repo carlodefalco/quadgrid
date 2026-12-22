@@ -97,7 +97,7 @@ struct stress_tensor_t {
     nrm = std::sqrt(vpx[ip] * vpx[ip] + vpy[ip] * vpy[ip]);
 
     ALF = hp[ip] > 1.e-3
-      ? (6. * 50. * nrm)/((hp[ip]+0.001) * 2000.)
+      ? (6. * data.vis * nrm)/((hp[ip]+0.001) * data.ty)
       : 0.0;
     B = -114./32. - ALF;
     Z1 = (-B + std::sqrt(B * B - 4. * A * C))/(2. * A);
@@ -123,9 +123,9 @@ struct stress_tensor_t {
     invII = 0.5 * (D_xx * D_xx + D_yy * D_yy + D_zz * D_zz +
                    D_xz * D_xz + D_yz * D_yz + D_xy * D_xy);
 
-    sig_xx = invII != 0 ? (2000./std::sqrt(invII) + 2. * 50.) * D_xx : 0.0;
-    sig_xy = invII != 0 ? (2000./std::sqrt(invII) + 2. * 50.) * D_xy : 0.0;
-    sig_yy = invII != 0 ? (2000./std::sqrt(invII) + 2. * 50.) * D_yy : 0.0;
+    sig_xx = invII != 0 ? (data.ty/std::sqrt(invII) + 2. * data.vis) * D_xx : 0.0;
+    sig_xy = invII != 0 ? (data.ty/std::sqrt(invII) + 2. * data.vis) * D_xy : 0.0;
+    sig_yy = invII != 0 ? (data.ty/std::sqrt(invII) + 2. * data.vis) * D_yy : 0.0;
 
     F_11[ip] = BING * sig_xx - .5 * data.rho * data.g * (hp[ip]);
     F_12[ip] = BING * sig_xy;
@@ -150,7 +150,7 @@ cdf::timer::timer_t my_tymer{};
 
 int main ()
 {
-  const std::string filename="./data/mudflow/DATA.json";
+  const std::string filename="./data/dambreak/DATA.json";
   DATA data (filename.data());
 
   nlohmann::json j;
@@ -161,12 +161,26 @@ int main ()
   std::cout<<"Il grado usato in x è: "<<grid.px()<<" e in y: "<<grid.py()<<", le regolarità sono: "<<grid.rx()<<" e "<<grid.ry()<<std::endl;
 
   idx_t num_particles = data.x.size();
+
+  // --- Riporta le particelle dentro i confini --------------------------------
+  // Done on the input data, before the particles_t ctor: it calls
+  // init_particle_mesh, which requires every particle inside the grid.
+  double xmax = grid.hx() * grid.num_cols();
+  double ymax = grid.hy() * grid.num_rows();
+  double tol  = 0.05;
+  for (size_t ip = 0; ip < num_particles; ++ip) {
+    if (std::abs(data.x[ip]-xmax) < tol/2 || data.x[ip] > xmax) data.x[ip] = xmax - tol;
+    if (data.x[ip] < 0.)                                         data.x[ip] = 0.;
+    if (std::abs(data.y[ip]-ymax) < tol/2 || data.y[ip] > ymax) data.y[ip] = ymax - tol;
+    if (data.y[ip] < 0.)                                         data.y[ip] = 0.;
+  }
+
   particles_t ptcls (num_particles, {"label"},
                      {"Mp", "Ap","vpx","vpy","mom_px","mom_py","hp",
                          "Vp","F_ext_px","F_ext_py","apx","apy",
                          "F_11","F_12","F_21","F_22","vpx_dx","vpx_dy",
-                         "vpy_dx","vpy_dy","Fb_x","Fb_y","hpZ","dZxp","dZyp",
-                         "Zp","xp","yp","Fric_px","Fric_py","Fpx","Fpy","vpxL","vpyL"},
+                         "vpy_dx","vpy_dy","Fb_c","Fb_t","hpZ","norm_v","dZxp","dZyp",
+                         "Zp","xp","yp","Fric_pc","Fric_pt","Fpx","Fpy","vpxL","vpyL"},
                      grid, data.x, data.y);
 
   ptcls.dprops["Mp"]     = data.Mp;
@@ -177,17 +191,6 @@ int main ()
   ptcls.dprops["mom_py"] = data.mom_py;
   ptcls.dprops["hp"]     = data.hp;
   ptcls.dprops["Vp"]     = data.Vp;
-
-  // --- Riporta le particelle dentro i confini --------------------------------
-  double xmax = grid.hx() * grid.num_cols();
-  double ymax = grid.hy() * grid.num_rows();
-  double tol  = 0.05;
-  for (size_t ip = 0; ip < num_particles; ++ip) {
-    if (std::abs(ptcls.x[ip]-xmax) < tol/2 || ptcls.x[ip] > xmax) ptcls.x[ip] = xmax - tol;
-    if (ptcls.x[ip] < 0.)                                          ptcls.x[ip] = 0.;
-    if (std::abs(ptcls.y[ip]-ymax) < tol/2 || ptcls.y[ip] > ymax) ptcls.y[ip] = ymax - tol;
-    if (ptcls.y[ip] < 0.)                                          ptcls.y[ip] = 0.;
-  }
 
   ptcls.init_particle_mesh ();
 
@@ -202,8 +205,6 @@ int main ()
     ptcls.dprops["vpy_dy"][ip] = 0.0;
     ptcls.dprops["apx"][ip]    = 0.0;
     ptcls.dprops["apy"][ip]    = 0.0;
-    ptcls.dprops["Fb_x"][ip]   = 0.0;
-    ptcls.dprops["Fb_y"][ip]   = 0.0;
     ptcls.dprops["dZxp"][ip]   = 0.0;
     ptcls.dprops["dZyp"][ip]   = 0.0;
     ptcls.dprops["Zp"][ip]     = 0.0;
@@ -212,6 +213,8 @@ int main ()
     ptcls.dprops["Fpy"][ip]    = 0.0;
     ptcls.dprops["vpxL"][ip]   = 0.0;
     ptcls.dprops["vpyL"][ip]   = 0.0;
+    ptcls.dprops["norm_v"][ip]   = 0.0;
+
   }
 
   std::iota (ptcls.iprops["label"].begin(), ptcls.iprops["label"].end(), 0);
@@ -220,8 +223,9 @@ int main ()
   double dt;
   double cel;
 
-  double fric_ang = 37.0 * M_PI / 180.;
-  std::vector<double> norm_v (num_particles, 0.0);
+  // double fric_ang = 37.0 * M_PI / 180.;
+  double tan_fric_ang=0.15;
+  //std::vector<double> norm_v (num_particles, 0.0);
   std::vector<double> div_vp (num_particles, 0.0);
 
   // Peso del blend FLIP/PIC: 1.0 = FLIP puro (poco dissipativo, piu' rumoroso),
@@ -245,8 +249,8 @@ int main ()
     {"F_ext_vy", std::vector<double>(grid.num_global_nodes (), 0.0)},
     {"F_int_vx", std::vector<double>(grid.num_global_nodes (), 0.0)},
     {"F_int_vy", std::vector<double>(grid.num_global_nodes (), 0.0)},
-    {"Fric_x",   std::vector<double>(grid.num_global_nodes (), 0.0)},
-    {"Fric_y",   std::vector<double>(grid.num_global_nodes (), 0.0)},
+    {"Fric_c",   std::vector<double>(grid.num_global_nodes (), 0.0)},  // sum_p N_i(x_p) Ap Fb_c
+    {"Fric_t",   std::vector<double>(grid.num_global_nodes (), 0.0)},  // sum_p N_i(x_p) Ap Fb_t
     {"div_v",    std::vector<double>(grid.num_global_nodes (), 0.0)},
     {"avx",      std::vector<double>(grid.num_global_nodes (), 0.0)},
     {"avy",      std::vector<double>(grid.num_global_nodes (), 0.0)},
@@ -350,8 +354,30 @@ int main ()
     });
   };
 
+  // Voellmy bed friction, maximum intensity on the particles [Pa]:
+  //   Fb_c = rho g h tan(phi)     Coulomb part, not zero at rest (static friction)
+  //   Fb_t = rho g |v|^2 / xi     turbulent part
+  // Only the intensity is computed here: direction and limit are set on the
+  // nodes in step (5b), where the velocity without friction is known.
+  // The atmospheric pressure term p_A tan(phi) of the paper is left out.
+  auto bed_friction = [&] () {
+    auto & vpx = ptcls.dprops.at ("vpx");
+    auto & vpy = ptcls.dprops.at ("vpy");
+    auto & hp  = ptcls.dprops.at ("hp");
+    auto & norm_v  = ptcls.dprops.at ("norm_v");
+
+    transform (policy, vpx.begin (), vpx.end (), vpy.begin (), norm_v.begin (),
+               [] (double x, double y) { return std::hypot (x, y); });
+    transform (policy, hp.begin (), hp.end (), ptcls.dprops.at ("Fb_c").begin (),
+               [&] (double h) { return data.FRICTION_ON * data.rho * data.g * h * tan_fric_ang; });
+    transform (policy, norm_v.begin (), norm_v.end (), ptcls.dprops.at ("Fb_t").begin (),
+               [&] (double v) { return data.FRICTION_ON * data.rho * data.g * v * v / data.xi; });
+  };
+
   // initial depth: same reconstruction, so that the first force uses it too
   // height_from_grid ();
+
+  bed_friction ();  // needed by the first step, also with zero velocity
 
   //my_tymer.tic ("g2p");
   ptcls.g2p (vars, {"Z"}, {"Zp"});
@@ -487,20 +513,19 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
                  [&] (double vp, double gzy) { return - data.g * vp * data.rho * gzy; });
 
       transform (policy, ptcls.dprops["Ap"].begin (), ptcls.dprops["Ap"].end (),
-                 ptcls.dprops["Fb_x"].begin (), ptcls.dprops["Fric_px"].begin (), std::multiplies<double> ());
+                 ptcls.dprops["Fb_c"].begin (), ptcls.dprops["Fric_pc"].begin (), std::multiplies<double> ());
       transform (policy, ptcls.dprops["Ap"].begin (), ptcls.dprops["Ap"].end (),
-                 ptcls.dprops["Fb_y"].begin (), ptcls.dprops["Fric_py"].begin (), std::multiplies<double> ());
+                 ptcls.dprops["Fb_t"].begin (), ptcls.dprops["Fric_pt"].begin (), std::multiplies<double> ());
       //my_tymer.toc ("step 2a");
 
       //my_tymer.tic ("p2g");
-      ptcls.p2g (vars, {"Fpx","Fpy","Fric_px","Fric_py"}, {"FPxv","FPyv","Fric_x","Fric_y"});
+      ptcls.p2g (vars, {"Fpx","Fpy","Fric_pc","Fric_pt"}, {"FPxv","FPyv","Fric_c","Fric_t"});
       //my_tymer.toc ("p2g");
 
+      // the bed friction is not added here: it is applied in step (5b)
       //my_tymer.tic ("step 2b");
-      transform (policy, vars["FPxv"].begin (), vars["FPxv"].end (), vars["Fric_x"].begin (),
-                 vars["F_ext_vx"].begin (), std::plus<double> ());
-      transform (policy, vars["FPyv"].begin (), vars["FPyv"].end (), vars["Fric_y"].begin (),
-                 vars["F_ext_vy"].begin (), std::plus<double> ());
+      vars["F_ext_vx"] = vars["FPxv"];
+      vars["F_ext_vy"] = vars["FPyv"];
       //my_tymer.toc ("step 2b");
 
       // (3) FORZE INTERNE (p2gd) e BILANCIO DI QUANTITA' DI MOTO --------------
@@ -543,6 +568,45 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
             }
         }
       //my_tymer.toc ("step 5");
+
+      // (5b) BED FRICTION ON THE NODES ----------------------------------------
+      //   v* = nodal velocity after all the other forces and the boundary
+      //   conditions. The friction acts along -v* and can stop the node, but
+      //   not reverse its velocity:
+      //     dv = dt (Fric_c + Fric_t) / Mv          velocity it can remove
+      //     v  = f v*,   f = max (0, 1 - dv / |v*|)
+      //   As long as dv < |v*| this equals adding the nodal force
+      //   -(Fric_c + Fric_t) v*/|v*| to Ftot. The acceleration is corrected
+      //   too, so that the FLIP update of the particles contains the friction.
+      //my_tymer.tic ("step 5b");
+      {
+        auto const & Mv     = vars.at ("Mv");
+        auto const & Fric_c = vars.at ("Fric_c");
+        auto const & Fric_t = vars.at ("Fric_t");
+        auto & avx = vars.at ("avx");
+        auto & avy = vars.at ("avy");
+        auto & vvx = vars.at ("vvx");
+        auto & vvy = vars.at ("vvy");
+        auto & mom_vx = vars.at ("mom_vx");
+        auto & mom_vy = vars.at ("mom_vy");
+
+        range<idx_t> rng_v (0, grid.num_global_nodes ());
+        for_each (policy, rng_v.begin (), rng_v.end (), [&] (idx_t iv) {
+          if (Mv[iv] <= eps) return;  // empty node, velocity already zero
+
+          const double vs = std::hypot (vvx[iv], vvy[iv]);
+          const double dv = dt * (Fric_c[iv] + Fric_t[iv]) / Mv[iv];
+          const double f  = vs > dv ? 1.0 - dv / vs : 0.0;
+
+          avx[iv] += (f - 1.0) * vvx[iv] / dt;
+          avy[iv] += (f - 1.0) * vvy[iv] / dt;
+          vvx[iv] *= f;
+          vvy[iv] *= f;
+          mom_vx[iv] *= f;
+          mom_vy[iv] *= f;
+        });
+      }
+      //my_tymer.toc ("step 5b");
 
       // (6) RITORNO ALLE PARTICELLE (G2P) - VELOCITA' E POSIZIONE -------------
       //
@@ -599,7 +663,7 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
 
 
 
-      // posizione: advezione con la velocita' di griglia (PIC)
+      // posizione: advezione con la velocita' blended
       transform (policy, ptcls.x.begin (), ptcls.x.end (), ptcls.dprops["vpx"].begin (),
                  ptcls.x.begin (), [=] (double x, double v) { return x + dt * v; });
       transform (policy, ptcls.y.begin (), ptcls.y.end (), ptcls.dprops["vpy"].begin (),
@@ -705,15 +769,9 @@ std::cout<<"iteraz: "<<it<<", num_dof_y  "<<grid.num_dof_y()<<" num_dof_x: "<<gr
                  ptcls.dprops["Mp"].begin (), ptcls.dprops["mom_py"].begin (), std::multiplies<double> ());
       //my_tymer.toc ("step 7");
 
-      // (7b) FRIZIONI (qui disattivate: fattore 0.0) --------------------------
+      // (7b) BED FRICTION INTENSITY (Voellmy), applied in step (5b) of the next step
       //my_tymer.tic ("step 7b");
-      transform (policy, ptcls.dprops["vpx"].begin (), ptcls.dprops["vpx"].end (), ptcls.dprops["vpy"].begin (), norm_v.begin (), [] (double x, double y) { return std::sqrt (x*x + y*y); });
-      transform (policy, ptcls.dprops["vpx"].begin (), ptcls.dprops["vpx"].end (), ptcls.dprops["hp"].begin (), ptcls.dprops["Fb_x"].begin (),
-                 [&] (double x, double y) { return 0.0 * data.FRICTION_ON * (data.rho * data.g * y * std::tan(fric_ang) + data.rho * data.g * x * x / data.xi) * x; });
-      transform (policy, ptcls.dprops["Fb_x"].begin (), ptcls.dprops["Fb_x"].end (), norm_v.begin (), ptcls.dprops["Fb_x"].begin (), [=] (double x, double y) { return y > 1e-4 ? x/y : 0.0; });
-      transform (policy, ptcls.dprops["vpy"].begin (), ptcls.dprops["vpy"].end (), ptcls.dprops["hp"].begin (), ptcls.dprops["Fb_y"].begin (),
-                 [&] (double x, double y) { return 0.0 * data.FRICTION_ON * (data.rho * data.g * y * std::tan(fric_ang) + data.rho * data.g * x * x / data.xi) * x; });
-      transform (policy, ptcls.dprops["Fb_y"].begin (), ptcls.dprops["Fb_y"].end (), norm_v.begin (), ptcls.dprops["Fb_y"].begin (), [=] (double x, double y) { return y > 1e-4 ? x/y : 0.0; });
+      bed_friction ();
       //my_tymer.toc ("step 7b");
 
       // (8) AGGIORNAMENTO SFORZI PARTICELLE (USL) -----------------------------

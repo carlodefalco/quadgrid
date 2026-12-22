@@ -1,6 +1,8 @@
 #ifndef HAVE_MPM_DATA
 #define HAVE_MPM_DATA
 
+#include <cstdlib>
+#include <iostream>
 #include <json.hpp>
 
 struct DATA
@@ -26,7 +28,9 @@ struct DATA
   double T;
   double rho;
   std::vector<double> Vp;
-  double xi;
+  double xi;       // Voellmy turbulence coefficient [m/s^2]
+  double vis;      // Bingham viscosity [Pa s]
+  double ty;       // Bingham yield stress tau_Y [Pa]
   std::vector<double> Z;
   // std::vector<double> dZdx;
   // std::vector<double> dZdy;
@@ -64,6 +68,8 @@ from_json (const nlohmann::json &j, DATA &d)
   j.at("T").get_to(d.T);
   j.at("Vp").get_to(d.Vp);
   j.at("xi").get_to(d.xi);
+  j.at("vis").get_to(d.vis);
+  j.at("ty").get_to(d.ty);
   j.at("Z").get_to(d.Z);
   // j.at("dZdx").get_to(d.dZdx);
   // j.at("dZdy").get_to(d.dZdy);
@@ -79,6 +85,13 @@ DATA::DATA (const char* filename) {
   json_file>>json;
   json_file.close ();
   json.get_to (*this);
+
+  // the Bingham stress divides by ty
+  if (ty <= 0.0) {
+    std::cerr << "DATA: ty = " << ty
+              << ", it must be > 0 or we would get some NaN. \n If BINGHAM.ON = 0.0 you can put any value > 0." << std::endl;
+    std::exit (EXIT_FAILURE);
+  }
 };
 
 #endif
