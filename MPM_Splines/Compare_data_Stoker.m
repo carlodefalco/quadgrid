@@ -7,10 +7,11 @@ close all;
 % -------------------------------------------------------------------------
 % Animated plot of the cubic B-spline dam-break run from CSV snapshots,
 % together with the analytical (Stoker) solution evaluated at each plotted time.
-% Snapshot files are expected as: nc_particles_<time>s.csv
+% Snapshot files are expected as: nc_particles_<time>ms.csv
+% (the old nc_particles_<time>s.csv names are still accepted)
 % -------------------------------------------------------------------------
 
-folder1 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines';
+folder1 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines/';
 
 pattern = 'nc_particles_*.csv';
 
@@ -20,8 +21,8 @@ pointStride = 1;      % 1 = plot all particles, >1 = decimate points for speed
 pauseSeconds = 0.5;  % small pause for smoother visual evolution
 
 % Optional video recording
-saveVideo = true;
-videoName = 'dambreak_wet_wet_lin_alpha_0.7_ppcx_10_2_hx_0.25.mp4';
+saveVideo = false;
+videoName = 'dambreak_wet_wet_altezza_proiettata1_alpha0.85_beta0.95_hx1.mp4';
 videoFPS  = 0.9;
 videoSize = [1920 1080];  % [width height] in pixels for recorded frames
 
@@ -61,7 +62,7 @@ cm=4.9911014676221037165279525400709;
 [pairTimes1, pairFiles1] = listSnapshotsByTime(folder1, pattern);
 
 if isempty(pairFiles1)
-	error('No snapshots found. Check folder1 and the file names (nc_particles_<time>s.csv).');
+	error('No snapshots found. Check folder1 and the file names (nc_particles_<time>ms.csv).');
 end
 
 pairSel = 1:frameStride:numel(pairFiles1);
@@ -240,9 +241,13 @@ function [xyzh, time_s] = readSnapshotXYZH(filePath, opts, pointStride)
 end
 
 function time_s = parseSnapshotTime(fileName)
+	% Time in seconds from the file name: <time>ms.csv (new) or <time>s.csv (old).
 	time_s = NaN;
-	tok = regexp(fileName, '^nc_particles_([0-9]*\.?[0-9]+)s\.csv$', 'tokens', 'once');
+	tok = regexp(fileName, '^nc_particles_([0-9]*\.?[0-9]+)(ms|s)\.csv$', 'tokens', 'once');
 	if ~isempty(tok)
 		time_s = str2double(tok{1});
+		if strcmp(tok{2}, 'ms')
+			time_s = time_s / 1000;
+		end
 	end
 end

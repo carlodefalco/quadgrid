@@ -7,33 +7,40 @@ close all;
 % Snapshot files are expected as: nc_particles_<time>s.csv
 % -------------------------------------------------------------------------
 
-folder1 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines/simul_dambreak_gr_2_hx_1_5s';
+folder1 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines/sim_dambreak_gr3_metodo_nuovo/';
 % folder2 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines';
-folder3 = '/home/leonsalvu/Tesi/MPM/main/';
+folder3 = '/home/leonsalvu/Tesi/quadgrid/MPM_Splines/sim_dambreak_gr3_metodo_vecchio/';
 
-pattern = 'nc_particles_*.csv';
+pattern = 'nc_particles_*ms.csv';
 
 % Frame controls
 frameStride = 1;      % 1 = use all available snapshots, 2 = every second snapshot
 pointStride = 1;      % 1 = plot all particles, >1 = decimate points for speed
-pauseSeconds = 0.5;  % small pause for smoother visual evolution
+pauseSeconds = 0.8;  % small pause for smoother visual evolution
+
+% Particle selection
+% true = plot only the central column of particles: the particles whose initial
+% y is the largest one below mid-domain (picked in the first snapshot of each
+% run and then followed through the 'label' column, so drift in y is harmless).
+% false = plot all particles (side view).
+centralColumnOnly = true;
 
 % Optional video recording
-saveVideo = false;
-videoName = 'dambreak_profile_sim_ritter.mp4';
+saveVideo = true;
+videoName = 'dambreak_gr3_different_height_update.mp4';
 videoFPS  = 0.9;
 videoSize = [1920 1080];  % [width height] in pixels for recorded frames
 
 % Performance options
 preloadAllFrames = true;   % true = smoother playback (reads all frames once)
-useMatCache      = true;   % true = reuse parsed frames on next runs
+useMatCache      = false;   % true = reuse parsed frames on next runs
 cacheFile        = 'dambreak_compare_cache.mat';
 timeTolerance    = 0.05;   % [s] match frames only if |t1 - t2| <= tolerance (< 0.25)
 
 % Analytical (Ritter) dam-break solution, evaluated at the time of the first run
 hl = 5;                    % [m] initial water height upstream of the dam
-x0 = 35;                   % [m] dam position
-L  = 70;                  % [m] domain length (the curve is drawn on [0, L])
+x0 = 50;                   % [m] dam position
+L  = 100;                  % [m] domain length (the curve is drawn on [0, L])
 g  = 9.81;                 % [m/s^2] gravity
 nRitter = 250;             % number of points of the analytical curve
 ritterY = 0;               % y-plane where the curve is drawn (inside ylim, in front of the particles for view(0,0))
@@ -75,6 +82,19 @@ opts1.SelectedVariableNames = opts1.VariableNames([1 2 23]);
 opts3 = detectImportOptions(sampleFile3);
 opts3.SelectedVariableNames = opts3.VariableNames([1 2 23]);
 
+% Labels of the particles to plot (empty = all particles)
+keepLabels1 = [];
+% keepLabels2 = [];
+keepLabels3 = [];
+if centralColumnOnly
+	opts1 = addLabelColumn(opts1);
+	% opts2 = addLabelColumn(opts2);
+	opts3 = addLabelColumn(opts3);
+	keepLabels1 = centralColumnLabels(files1{1}, times1(1), opts1);
+	% keepLabels2 = centralColumnLabels(files2{1}, times2(1), opts2);
+	keepLabels3 = centralColumnLabels(files3{1}, times3(1), opts3);
+end
+
 nFrames = numel(pairFiles1);
 frames1 = {};
 % frames2 = {};
@@ -88,7 +108,7 @@ if preloadAllFrames
 
 	if useMatCache && isfile(cacheFile)
 		% S = load(cacheFile, 'frames1', 'frames2', 'frames3', 'cachedPairFiles1', 'cachedPairFiles2', 'cachedPairFiles3', 'cachedPairTimes1', 'cachedPairTimes2', 'cachedPairTimes3', 'cachedTolerance', 'cachedPointStride', 'cachedFolders', 'frameTimes1', 'frameTimes2', 'frameTimes3');
-		S = load(cacheFile, 'frames1', 'frames3', 'cachedPairFiles1', 'cachedPairFiles3', 'cachedPairTimes1', 'cachedPairTimes3', 'cachedTolerance', 'cachedPointStride', 'cachedFolders', 'frameTimes1', 'frameTimes3');
+		S = load(cacheFile, 'frames1', 'frames3', 'cachedPairFiles1', 'cachedPairFiles3', 'cachedPairTimes1', 'cachedPairTimes3', 'cachedTolerance', 'cachedPointStride', 'cachedFolders', 'frameTimes1', 'frameTimes3', 'cachedColumnOnly');
 		% if isfield(S, 'cachedPairFiles1') && isfield(S, 'cachedPairFiles2') && isfield(S, 'cachedPairFiles3') && ...
 		% 	 isfield(S, 'cachedPairTimes1') && isfield(S, 'cachedPairTimes2') && isfield(S, 'cachedPairTimes3') && ...
 		% 	 isfield(S, 'cachedTolerance') && isfield(S, 'cachedPointStride') && isfield(S, 'cachedFolders') && ...
@@ -104,6 +124,7 @@ if preloadAllFrames
 		if isfield(S, 'cachedPairFiles1') && isfield(S, 'cachedPairFiles3') && ...
 			 isfield(S, 'cachedPairTimes1') && isfield(S, 'cachedPairTimes3') && ...
 			 isfield(S, 'cachedTolerance') && isfield(S, 'cachedPointStride') && isfield(S, 'cachedFolders') && ...
+			 isfield(S, 'cachedColumnOnly') && isequal(S.cachedColumnOnly, centralColumnOnly) && ...
 			 isequal(S.cachedPairFiles1, pairFiles1) && ...
 			 isequal(S.cachedPairFiles3, pairFiles3) && ...
 			 isequal(S.cachedPairTimes1, pairTimes1) && ...
@@ -141,9 +162,9 @@ if preloadAllFrames
 				continue;
 			end
 
-			[frames1{k}, frameTimes1(k)] = readSnapshotXYZH(file1, opts1, pointStride);
-			% [frames2{k}, frameTimes2(k)] = readSnapshotXYZH(file2, opts2, pointStride);
-			[frames3{k}, frameTimes3(k)] = readSnapshotXYZH(file3, opts3, pointStride);
+			[frames1{k}, frameTimes1(k)] = readSnapshotXYZH(file1, opts1, pointStride, keepLabels1);
+			% [frames2{k}, frameTimes2(k)] = readSnapshotXYZH(file2, opts2, pointStride, keepLabels2);
+			[frames3{k}, frameTimes3(k)] = readSnapshotXYZH(file3, opts3, pointStride, keepLabels3);
 		end
 
 		if useMatCache
@@ -157,8 +178,9 @@ if preloadAllFrames
 			cachedPointStride = pointStride;
 			% cachedFolders = {folder1, folder2, folder3};
 			cachedFolders = {folder1, folder3};
+			cachedColumnOnly = centralColumnOnly;
 			% save(cacheFile, 'frames1', 'frames2', 'frames3', 'frameTimes1', 'frameTimes2', 'frameTimes3', 'cachedPairFiles1', 'cachedPairFiles2', 'cachedPairFiles3', 'cachedPairTimes1', 'cachedPairTimes2', 'cachedPairTimes3', 'cachedTolerance', 'cachedPointStride', 'cachedFolders', '-v7.3');
-			save(cacheFile, 'frames1', 'frames3', 'frameTimes1', 'frameTimes3', 'cachedPairFiles1', 'cachedPairFiles3', 'cachedPairTimes1', 'cachedPairTimes3', 'cachedTolerance', 'cachedPointStride', 'cachedFolders', '-v7.3');
+			save(cacheFile, 'frames1', 'frames3', 'frameTimes1', 'frameTimes3', 'cachedPairFiles1', 'cachedPairFiles3', 'cachedPairTimes1', 'cachedPairTimes3', 'cachedTolerance', 'cachedPointStride', 'cachedFolders', 'cachedColumnOnly', '-v7.3');
 			fprintf('Saved MAT cache to %s\n', cacheFile);
 		end
 	end
@@ -171,12 +193,12 @@ hold(ax, 'on');
 grid(ax, 'on');
 
 h1 = scatter3(ax, nan, nan, nan, 18, 'filled', 'MarkerFaceColor', [0.00 0.30 0.90]);
-% h2 = scatter3(ax, nan, nan, nan, 18, 'filled', 'MarkerFaceColor', [0.90 0.25 0.20]);
-h3 = scatter3(ax, nan, nan, nan, 18, 'filled', 'MarkerFaceColor', [0.95 0.85 0.10]);
+% h2 = scatter3(ax, nan, nan, nan, 18, 'filled', 'MarkerFaceColor', [0.95 0.85 0.10]);
+h3 = scatter3(ax, nan, nan, nan, 18, 'filled', 'MarkerFaceColor', [0.90 0.25 0.20]);
 
 % Analytical solution: x and y are fixed, only z (water height) changes in time
 xRitter = linspace(0, L, nRitter);
-hRitter = plot3(ax, xRitter, ritterY*ones(size(xRitter)), nan(size(xRitter)), 'k-', 'LineWidth', 2);
+hRitter = plot3(ax, xRitter, ritterY*ones(size(xRitter)), nan(size(xRitter)), 'k-','LineWidth', 2);
 
 xlabel(ax, 'xp');
 ylabel(ax, 'yp');
@@ -184,7 +206,7 @@ zlabel(ax, 'hp');
 % Side view: look along y so x is horizontal and z is vertical (still 3D data).
 view(ax, 0, 0);
 % legend(ax, [h1 h2 h3 hRitter], {'Cubic Bsplines','Quadratic Bsplines','linear','Analytical (Ritter)'}, 'Location', 'southwest');
-legend(ax, [h1 h3 hRitter], {'Linear Bsplines','linear','Analytical (Ritter)'}, 'Location', 'southwest');
+legend(ax, [h1 h3 hRitter], {'Projected height','original','Analytical (Ritter)'}, 'Location', 'southwest');
 
 % Optional video writer
 if saveVideo
@@ -222,9 +244,9 @@ for k = 1:nFrames
 			continue;
 		end
 
-		[A, time1] = readSnapshotXYZH(file1, opts1, pointStride);
-		% [B, time2] = readSnapshotXYZH(file2, opts2, pointStride);
-		[C, time3] = readSnapshotXYZH(file3, opts3, pointStride);
+		[A, time1] = readSnapshotXYZH(file1, opts1, pointStride, keepLabels1);
+		% [B, time2] = readSnapshotXYZH(file2, opts2, pointStride, keepLabels2);
+		[C, time3] = readSnapshotXYZH(file3, opts3, pointStride, keepLabels3);
 	end
 
 	h1.XData = A(:,1);
@@ -241,7 +263,7 @@ for k = 1:nFrames
 
 	hRitter.ZData = ritterDepth(xRitter, time1, hl, x0, g);
 
-	title(ax, sprintf('Dam-break profile:  t = %.6f s', time1));
+	title(ax, sprintf('Dam-break profile:  T = %.2f s, cubic BF, ppcx=10, hx=1', time1));
 	xlim(ax, [0 100]);
 	ylim(ax, [0 30]);
 	zlim(ax, [0 6]);
@@ -349,20 +371,62 @@ function [pTimes1, pFiles1, pTimes2, pFiles2, pTimes3, pFiles3] = pairThreeByTim
 	end
 end
 
-function [xyzh, time_s] = readSnapshotXYZH(filePath, opts, pointStride)
+function [xyzh, time_s] = readSnapshotXYZH(filePath, opts, pointStride, keepLabels)
+	% keepLabels empty: return all particles. Otherwise opts must also select
+	% the 'label' column (4th): keep only those labels and drop the column.
 	[~, fileName, ext] = fileparts(filePath);
 	time_s = parseSnapshotTime([fileName ext]);
 	T = readtable(filePath, opts);
 	xyzh = T{:, :};
+	if ~isempty(keepLabels)
+		xyzh = xyzh(ismember(xyzh(:,4), keepLabels), 1:3);
+	end
 	if pointStride > 1
 		xyzh = xyzh(1:pointStride:end, :);
 	end
 end
 
+function opts = addLabelColumn(opts)
+	% Append the 'label' column (particle id) to the selected variables.
+	% contains(): tolerant to quotes/spaces the header may leave in the name.
+	idx = find(contains(opts.VariableNames, 'label'), 1);
+	if isempty(idx)
+		error('Column ''label'' not found: needed for centralColumnOnly.');
+	end
+	opts.SelectedVariableNames = [opts.SelectedVariableNames, opts.VariableNames(idx)];
+end
+
+function labels = centralColumnLabels(filePath, time_s, opts)
+	% Labels of the particles in the central column: those whose y equals the
+	% largest y strictly below the middle of the particle y-extent.
+	% Read from the given (earliest) snapshot, ideally the initial one.
+	if time_s > 0
+		warning('Central column picked at t = %.3f s, not at t = 0: %s', time_s, filePath);
+	end
+	T = readtable(filePath, opts);
+	D = T{:, :};
+	y = D(:,2);
+	lab = D(:,4);
+	tol = 1e-9 * max(1, max(y) - min(y));
+	yMid = (min(y) + max(y)) / 2;
+	below = y(y < yMid - tol);
+	if isempty(below)
+		error('No particle column below mid-domain in %s', filePath);
+	end
+	yCol = max(below);
+	labels = lab(abs(y - yCol) <= tol);
+	fprintf('Central column: y = %g (%d particles) in %s\n', yCol, numel(labels), filePath);
+end
+
 function time_s = parseSnapshotTime(fileName)
+	% The file name stores the time in milliseconds: convert it to seconds.
 	time_s = NaN;
-	tok = regexp(fileName, '^nc_particles_([0-9]*\.?[0-9]+)s\.csv$', 'tokens', 'once');
+	tok = regexp(fileName, '^nc_particles_([0-9]+)ms\.csv$', 'tokens', 'once');
 	if ~isempty(tok)
-		time_s = str2double(tok{1});
+		time_s = str2double(tok{1}) / 1000;
 	end
 end
+
+
+
+
