@@ -34,7 +34,7 @@ particles_t::p2g
     for (idx_t ip = 0; ip < this->num_particles; ++ip) {
       xx = x[ip];
       yy = y[ip];
-      auto icell = grid[ptcl_to_grd[ip]];
+      auto & icell = grid[ptcl_to_grd[ip]];
       for (idx_t inode = 0; inode < grid.nodes_per_cell(); ++inode) {
         N = icell.shp(xx, yy, inode) * dprop[ip];
 	gvar[icell.gt(inode)] += N;
@@ -92,7 +92,7 @@ particles_t::p2gd
     for (idx_t ip = 0; ip < this->num_particles; ++ip) {
       xx = x[ip];
       yy = y[ip];
-      auto icell = grid[ptcl_to_grd[ip]];
+      auto & icell = grid[ptcl_to_grd[ip]];
       for (idx_t inode = 0; inode < grid.nodes_per_cell(); ++inode) {
         Nx = icell.shg (xx, yy, 0, inode);
         Ny = icell.shg (xx, yy, 1, inode);
@@ -194,7 +194,7 @@ particles_t::g2p
     for (idx_t ip = 0; ip < this->num_particles; ++ip) {
       xx = x[ip];
       yy = y[ip];
-      auto icell = grid[ptcl_to_grd[ip]];
+      auto & icell = grid[ptcl_to_grd[ip]];
       for (idx_t inode = 0; inode < nodes_per_cell; ++inode) {
     	N = apply_mass ?
           icell.shp(xx, yy, inode) * M[icell.gt(inode)] :
@@ -300,7 +300,7 @@ particles_t::g2pd
     for (idx_t ip = 0; ip < this->num_particles; ++ip) {
       xx = x[ip];
       yy = y[ip];
-      auto icell = grid[ptcl_to_grd[ip]];
+      auto & icell = grid[ptcl_to_grd[ip]];
       for (idx_t inode = 0; inode < nodes_per_cell; ++inode) {
         Nx = apply_mass ?
           icell.shg(xx, yy, 0, inode) * M[icell.gt(inode)] :
