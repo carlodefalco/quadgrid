@@ -338,13 +338,13 @@ particles_t {
 
   //! @brief Map particle variables to the grid.
 
-  //! Assume all fields of `vars` are to be mapped,
+  //! Assume all fields of `device_vars` are to be mapped,
   //! and use the same field names for particle and
   //! grid variables.
   void
-  p2g (std::map<std::string, device_vector_t<real_t>> & vars,
+  p2g (std::map<std::string, device_vector_t<real_t>> & device_vars,
        bool apply_mass = false)  {
-    p2g (vars, vars, vars, apply_mass);
+    p2g (device_vars, device_vars, device_vars, apply_mass);
   }
 
   //! @brief Map particle variables to the grid.
@@ -355,14 +355,14 @@ particles_t {
   //! grid variables.
   template<typename GT, typename PT>
   void
-  p2g (std::map<std::string, device_vector_t<real_t>> & vars,
+  p2g (std::map<std::string, device_vector_t<real_t>> & device_vars,
        PT const & pvarnames,
        GT const & gvarnames,
        bool apply_mass = false) ;
 
   template<typename str>
   void
-  p2g (std::map<std::string, device_vector_t<real_t>> & vars,
+  p2g (std::map<std::string, device_vector_t<real_t>> & device_vars,
        std::initializer_list<str> const & pvarnames,
        std::initializer_list<str> const & gvarnames,
        bool apply_mass = false) ;
@@ -388,7 +388,7 @@ particles_t {
 
   template<typename GT, typename PT>
   void
-  p2gd (std::map<std::string, device_vector_t<real_t>> & vars,
+  p2gd (std::map<std::string, device_vector_t<real_t>> & device_vars,
         PT const & pxvarnames,
         PT const & pyvarnames,
         std::string const &area,
@@ -397,7 +397,7 @@ particles_t {
 
   template<typename str>
   void
-  p2gd (std::map<std::string, device_vector_t<real_t>> & vars,
+  p2gd (std::map<std::string, device_vector_t<real_t>> & device_vars,
         std::initializer_list<str> const & pxvarnames,
         std::initializer_list<str> const & pyvarnames,
         std::string const & area,
@@ -410,21 +410,21 @@ particles_t {
   p2gd (auto policy, UnaryFunction helper);
  
   void
-  g2p (const std::map<std::string, device_vector_t<real_t>>& vars,
+  g2p (const std::map<std::string, device_vector_t<real_t>>& device_vars,
        bool apply_mass = false) {
-    g2p (vars, vars, vars, apply_mass);
+    g2p (device_vars, device_vars, device_vars, apply_mass);
   }
 
   template<typename str>
   void
-  g2p (const std::map<std::string, device_vector_t<real_t>>& vars,
+  g2p (const std::map<std::string, device_vector_t<real_t>>& device_vars,
        std::initializer_list<str> const & gvarnames,
        std::initializer_list<str> const & pvarnames,
        bool apply_mass = false);
 
   template<typename GT, typename PT>
   void
-  g2p (const std::map<std::string, device_vector_t<real_t>>& vars,
+  g2p (const std::map<std::string, device_vector_t<real_t>>& device_vars,
        GT const & gvarnames,
        PT const & pvarnames,
        bool apply_mass = false);
@@ -436,7 +436,7 @@ particles_t {
 
   template<typename GT, typename PT>
   void
-  g2pd (const std::map<std::string, device_vector_t<real_t>>& vars,
+  g2pd (const std::map<std::string, device_vector_t<real_t>>& device_vars,
         GT const & gvarnames,
         PT const & pxvarnames,
         PT const & pyvarnames,
@@ -444,7 +444,7 @@ particles_t {
 
   template<typename str>
   void
-  g2pd (const std::map<std::string, device_vector_t<real_t>>& vars,
+  g2pd (const std::map<std::string, device_vector_t<real_t>>& device_vars,
         std::initializer_list<str> const & gvarnames,
         std::initializer_list<str> const &pxvarnames,
         std::initializer_list<str> const & pyvarnames,

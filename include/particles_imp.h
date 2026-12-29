@@ -5,16 +5,16 @@
 template<typename str>
 void
 particles_t::p2g
-(std::map<std::string, device_vector_t<real_t>> & vars,
+(std::map<std::string, device_vector_t<real_t>> & device_vars,
  std::initializer_list<str> const & pvarnames,
  std::initializer_list<str> const & gvarnames,
  bool apply_mass)  {
   using strlist = std::initializer_list<str> const &;
   p2g<strlist, strlist>
-    (vars, pvarnames, gvarnames, apply_mass);
+    (device_vars, pvarnames, gvarnames, apply_mass);
 }
 
-template<typename GVAR_t, typename PVAR_t, typename DPROP_t, typename P2C_t>
+template<typename GVAR_t, typename PVAR_t, typename DPROP_t, typename P2C_t, typename GRIDM_t>
 class
 p2g_helper_t{
 
@@ -26,14 +26,14 @@ p2g_helper_t{
   const idx_t nrows;
   const real_t hx;
   const real_t hy;
-  GVAR_t M;
+  const GRIDM_t M;
   GVAR_t gvar;
 
   bool apply_mass;
 
 public :
 
-  p2g_helper_t (const PVAR_t x_, const PVAR_t y_, GVAR_t M_, 
+  p2g_helper_t (const PVAR_t x_, const PVAR_t y_, const GRIDM_t M_, 
 		GVAR_t gvar_, const P2C_t ptcl_to_grd_, const idx_t nrows_,
 		const real_t hx_, const real_t hy_, const DPROP_t dprop_, bool apply_mass_)
     : x(x_), y(y_), M(M_), gvar(gvar_), 
@@ -63,7 +63,7 @@ public :
 template<typename GT, typename PT>
 void
 particles_t::p2g
-(std::map<std::string, device_vector_t<real_t>> & vars,
+(std::map<std::string, device_vector_t<real_t>> & device_vars,
  PT const & pvarnames,
  GT const & gvarnames,
  bool apply_mass)  {
@@ -76,18 +76,18 @@ particles_t::p2g
   for (std::size_t ivar = 0; ivar < std::size(gvarnames); ++ivar) {
 
     #ifdef USE_THRUST
-    auto & device_gvar = device_grid_vars[getkey(gvarnames, ivar)];
+    auto & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     auto const & device_dprop = device_dprops.at(getkey(pvarnames, ivar));
     thrust::counting_iterator<idx_t> first_p(0), last_p(this -> num_particles);
-    p2g_helper_t helper(device_x.cbegin(), device_y.cbegin(), thrust::raw_pointer_cast(device_grid_M.data()), 
+    p2g_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.cbegin(), 
     thrust::raw_pointer_cast(device_gvar.data()), device_ptcl_to_grd.cbegin(), grid.num_rows(), grid.hx(),
     grid.hy(), device_dprop.cbegin(), apply_mass);
     #else
-    auto & gvar = device_grid_vars[getkey(gvarnames, ivar)];
+    auto & gvar = device_vars.at (getkey (gvarnames, ivar));
     auto const & device_dprop = device_dprops.at (getkey(pvarnames, ivar));
     range<idx_t> rng (0, this->num_particles);
     range<idx_t>::iterator first_p = rng.begin(), last_p = rng.end();
-    p2g_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.begin(), gvar.begin(),  device_ptcl_to_grd.cbegin(), grid.num_rows(), grid.hx(), grid.hy(), device_dprop.cbegin(), apply_mass);
+    p2g_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.cbegin(), gvar.begin(),  device_ptcl_to_grd.cbegin(), grid.num_rows(), grid.hx(), grid.hy(), device_dprop.cbegin(), apply_mass);
     #endif
 
     algorithm_namespace::for_each(device_exec_policy, first_p, last_p, helper);
@@ -117,7 +117,7 @@ particles_t::p2g
 template<typename str>
 void
 particles_t::p2gd
-(std::map<std::string, device_vector_t<real_t>> & vars,
+(std::map<std::string, device_vector_t<real_t>> & device_vars,
  std::initializer_list<str> const & pxvarnames,
  std::initializer_list<str> const & pyvarnames,
  std::string const &area,
@@ -125,10 +125,10 @@ particles_t::p2gd
  bool apply_mass)  {
   using strlist = std::initializer_list<str> const &;
   p2gd<strlist, strlist>
-    (vars, pxvarnames, pyvarnames, area, gvarnames, apply_mass);
+    (device_vars, pxvarnames, pyvarnames, area, gvarnames, apply_mass);
 }
 
-template<typename GVAR_t, typename PVAR_t, typename P2C_t, typename DPROPX_t, typename DPROPY_t, typename DPROPAREA_t>
+template<typename GVAR_t, typename PVAR_t, typename P2C_t, typename DPROPX_t, typename DPROPY_t, typename DPROPAREA_t, typename GRIDM_t>
 class
 p2gd_helper_t{
 
@@ -142,14 +142,14 @@ p2gd_helper_t{
   const idx_t nrows;
   const real_t hx;
   const real_t hy;
-  GVAR_t M;
+  const GRIDM_t M;
   GVAR_t gvar;
 
   bool apply_mass;
 
 public :
 
-  p2gd_helper_t (const PVAR_t x_, const PVAR_t y_,  const GVAR_t M_,
+  p2gd_helper_t (const PVAR_t x_, const PVAR_t y_,  const GRIDM_t M_,
 		GVAR_t gvar_, const P2C_t ptcl_to_grd_, const idx_t nrows_,
 		const real_t hx_, const real_t hy_, const DPROPX_t dpropx_, const DPROPY_t dpropy_, const DPROPAREA_t dproparea_, bool apply_mass_)
     : x(x_), y(y_), M(M_), gvar(gvar_), 
@@ -182,7 +182,7 @@ public :
 template<typename GT, typename PT>
 void
 particles_t::p2gd
-(std::map<std::string, device_vector_t<real_t>> & vars,
+(std::map<std::string, device_vector_t<real_t>> & device_vars,
  PT const & pxvarnames,
  PT const & pyvarnames,
  std::string const &area,
@@ -195,19 +195,19 @@ particles_t::p2gd
   for (std::size_t ivar = 0; ivar < std::size (gvarnames); ++ivar) {
 
     #ifdef USE_THRUST
-    auto & device_gvar = device_grid_vars[getkey(gvarnames, ivar)];
+    auto & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     auto const & device_dpropx = device_dprops.at (getkey(pxvarnames, ivar));
     auto const & device_dpropy = device_dprops.at (getkey(pyvarnames, ivar));
     auto const & device_dproparea = device_dprops.at (area);
 
     thrust::counting_iterator<idx_t> first_p(0), last_p(this -> num_particles);
     
-    p2gd_helper_t helper(device_x.cbegin(), device_y.cbegin(), thrust::raw_pointer_cast(device_grid_M.data()), 
+    p2gd_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.cbegin(), 
     thrust::raw_pointer_cast(device_gvar.data()), device_ptcl_to_grd.cbegin(), grid.num_rows(), grid.hx(),
     grid.hy(), device_dpropx.cbegin(), device_dpropy.cbegin(), device_dproparea.cbegin(), apply_mass);
 
     #else
-    auto & device_gvar = device_grid_vars[getkey(gvarnames, ivar)];
+    auto & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     auto const & device_dpropx = device_dprops.at (getkey(pxvarnames, ivar));
     auto const & device_dpropy = device_dprops.at (getkey(pyvarnames, ivar));
     auto const & device_dproparea = device_dprops.at (area);
@@ -215,10 +215,10 @@ particles_t::p2gd
     range<idx_t> rng (0, this->num_particles);
     range<idx_t>::iterator first_p = rng.begin(), last_p = rng.end();
     p2gd_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.cbegin(), device_gvar.begin(), device_ptcl_to_grd.cbegin(), grid.num_rows(), grid.hx(), grid.hy(), 
-    device_dpropx.begin(), device_dpropy.begin(), device_dproparea.begin(), apply_mass);
+    device_dpropx.cbegin(), device_dpropy.cbegin(), device_dproparea.cbegin(), apply_mass);
     #endif
 
-    algorithm_namespace::for_each(first_p, last_p, helper);
+    algorithm_namespace::for_each(device_exec_policy, first_p, last_p, helper);
 
     /*for (idx_t ip = 0; ip <= this->num_particles; ++ip) {
       xx = x[ip];
@@ -236,7 +236,7 @@ particles_t::p2gd
   /*if (apply_mass)
     for (std::size_t ivar = 0; ivar < std::size (gvarnames); ++ivar)
       for (idx_t ii = 0; ii < M.size (); ++ii) {
-        vars[getkey(gvarnames, ivar)][ii]  /= M[ii];
+        device_vars[getkey(gvarnames, ivar)][ii]  /= M[ii];
       }*/
 
 }
@@ -262,38 +262,38 @@ particles_t::p2gd
 template<typename str>
 void
 particles_t::g2p
-(const std::map<std::string, device_vector_t<real_t>> & vars,
+(const std::map<std::string, device_vector_t<real_t>> & device_vars,
  std::initializer_list<str> const & gvarnames,
  std::initializer_list<str> const & pvarnames,
  bool apply_mass) {
   using strlist = std::initializer_list<str> const &;
-  g2p<strlist, strlist> (vars, gvarnames,
+  g2p<strlist, strlist> (device_vars, gvarnames,
                          pvarnames, apply_mass);
 }
 
 //! @brief Template class for the implementation
 //! of the `g2p` method.
-template<typename GVAR_t, typename PVAR_t, typename P2C_t, typename GRIDM_t>
+template<typename GVAR_t, typename PVAR_t, typename P2C_t, typename GRIDM_t, typename DPROP_t>
 class
 g2p_helper_t {
 
   using idx_t = particles_t::idx_t;
-  PVAR_t x;
-  PVAR_t y;
+  const PVAR_t x;
+  const PVAR_t y;
   const GRIDM_t M;
   const GVAR_t gvar;
   const P2C_t ptcl_to_grd;
   const idx_t nrows;
   const real_t hx;
   const real_t hy;
-  PVAR_t dprop;
+  DPROP_t dprop;
   bool apply_mass;
   
 public :
 
   g2p_helper_t (const PVAR_t x_, const PVAR_t y_, GRIDM_t M_,
 		const GVAR_t gvar_, const P2C_t ptcl_to_grd_, const idx_t nrows_,
-		const real_t hx_, const real_t hy_, PVAR_t dprop_, bool apply_mass_)
+		const real_t hx_, const real_t hy_, DPROP_t dprop_, bool apply_mass_)
     : x(x_), y(y_), M(M_), gvar(gvar_),
       ptcl_to_grd(ptcl_to_grd_), nrows(nrows_), hx(hx_), hy(hy_),
       dprop(dprop_), apply_mass(apply_mass_) {};
@@ -320,7 +320,7 @@ public :
 template<typename GT, typename PT>
 void
 particles_t::g2p
-(const std::map<std::string, device_vector_t<real_t>>& vars,
+(const std::map<std::string, device_vector_t<real_t>>& device_vars,
  GT const & gvarnames,
  PT const & pvarnames,
  bool apply_mass) {
@@ -333,16 +333,16 @@ particles_t::g2p
 
     #ifdef USE_THRUST
     auto & device_dprop = device_dprops.at(getkey(pvarnames, ivar));
-    auto const & device_gvar = device_grid_vars[getkey(gvarnames, ivar)];
+    auto const & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     thrust::counting_iterator<idx_t> first_p(0), last_p(this -> num_particles);
-    g2p_helper_t helper(thrust::raw_pointer_cast(device_x.data()), thrust::raw_pointer_cast(device_y.data()), device_grid_M.cbegin(), device_gvar.cbegin(),
+    g2p_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.cbegin(), device_gvar.cbegin(),
     device_ptcl_to_grd.cbegin(), grid.num_rows (), grid.hx (), grid.hy (), thrust::raw_pointer_cast(device_dprop.data()), apply_mass);
     #else
     auto & device_dprop = device_dprops.at (getkey (pvarnames, ivar));
-    auto const & device_gvar = device_grid_vars.at (getkey (gvarnames, ivar));
+    auto const & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     range<idx_t> rng (0, this->num_particles);
     range<idx_t>::iterator first_p = rng.begin(), last_p = rng.end();
-    g2p_helper_t helper (device_x.begin (), device_y.begin (),device_grid_M.cbegin(),
+    g2p_helper_t helper (device_x.cbegin (), device_y.cbegin (),device_grid_M.cbegin(),
     			 device_gvar.cbegin (), device_ptcl_to_grd.cbegin (),
     			 grid.num_rows (), grid.hx (), grid.hy (),
     			 device_dprop.begin (), apply_mass);
@@ -376,40 +376,40 @@ particles_t::g2p
 template<typename str>
 void
 particles_t::g2pd
-(const std::map<std::string, device_vector_t<real_t>>& vars,
+(const std::map<std::string, device_vector_t<real_t>>& device_vars,
  std::initializer_list<str> const & gvarnames,
  std::initializer_list<str> const & pxvarnames,
  std::initializer_list<str> const & pyvarnames,
  bool apply_mass) {
   using strlist = std::initializer_list<str> const &;
-  g2pd<strlist, strlist> (vars, gvarnames, pxvarnames,
+  g2pd<strlist, strlist> (device_vars, gvarnames, pxvarnames,
                           pyvarnames, apply_mass);
 }
 
 //! @brief Template class for the implementation
 //! `g2pd` method.
-template<typename GVAR_t, typename PVAR_t, typename P2C_t, typename GRIDM_t>
+template<typename GVAR_t, typename PVAR_t, typename P2C_t, typename GRIDM_t, typename DPROP_t>
 class
 g2pd_helper_t {
 
   using idx_t = particles_t::idx_t;
-  PVAR_t x;
-  PVAR_t y;
+  const PVAR_t x;
+  const PVAR_t y;
   const GRIDM_t M;
   const GVAR_t gvar;
   const P2C_t ptcl_to_grd;
   const idx_t nrows;
   const real_t hx;
   const real_t hy;
-  PVAR_t dpropx;
-  PVAR_t dpropy;
+  DPROP_t dpropx;
+  DPROP_t dpropy;
   bool apply_mass;
   
 public :
 
   g2pd_helper_t (const PVAR_t x_, const PVAR_t y_, const GRIDM_t M_,
 		 const GVAR_t gvar_, const P2C_t ptcl_to_grd_, const idx_t nrows_,
-		 const real_t hx_, const real_t hy_, PVAR_t dpropx_, PVAR_t dpropy_,
+		 const real_t hx_, const real_t hy_, DPROP_t dpropx_, DPROP_t dpropy_,
 		 bool apply_mass_)
     : x(x_), y(y_), M(M_), gvar(gvar_),
       ptcl_to_grd(ptcl_to_grd_), nrows(nrows_), hx(hx_), hy(hy_),
@@ -442,7 +442,7 @@ public :
 template<typename GT, typename PT>
 void
 particles_t::g2pd
-(const std::map<std::string, device_vector_t<real_t>>& vars,
+(const std::map<std::string, device_vector_t<real_t>>& device_vars,
  GT const & gvarnames,
  PT const & pxvarnames,
  PT const & pyvarnames,
@@ -473,28 +473,28 @@ particles_t::g2pd
 
      
     #ifdef USE_THRUST
-    auto const & device_gvar = device_grid_vars.at (getkey (gvarnames, ivar));
+    auto const & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     auto & device_dpropx = device_dprops.at (getkey (pxvarnames, ivar));
     auto & device_dpropy = device_dprops.at (getkey (pyvarnames, ivar));
     thrust::counting_iterator<idx_t> first_p(0), last_p(this -> num_particles);
-    g2pd_helper_t helper(thrust::raw_pointer_cast(device_x.data()), thrust::raw_pointer_cast(device_y.data()), device_grid_M.cbegin(), device_gvar.cbegin(),
+    g2pd_helper_t helper(device_x.cbegin(), device_y.cbegin(), device_grid_M.cbegin(), device_gvar.cbegin(),
     device_ptcl_to_grd.cbegin(), grid.num_rows (), grid.hx (), grid.hy (), thrust::raw_pointer_cast(device_dpropx.data()), 
     thrust::raw_pointer_cast(device_dpropy.data()), apply_mass);
 
     #else
-    auto const & device_gvar = device_grid_vars.at (getkey (gvarnames, ivar));
+    auto const & device_gvar = device_vars.at (getkey (gvarnames, ivar));
     auto & device_dpropx = device_dprops.at (getkey (pxvarnames, ivar));
     auto & device_dpropy = device_dprops.at (getkey (pyvarnames, ivar));
 
     range<idx_t> rng (0, this->num_particles);
     range<idx_t>::iterator first_p = rng.begin(), last_p = rng.end();
-    g2pd_helper_t helper (device_x.begin (), device_y.begin (), device_grid_M.cbegin (),
+    g2pd_helper_t helper (device_x.cbegin (), device_y.cbegin (), device_grid_M.cbegin (),
     			 device_gvar.cbegin (), device_ptcl_to_grd.cbegin (),
     			 grid.num_rows (), grid.hx (), grid.hy (),
     			 device_dpropx.begin (), device_dpropy.begin (), apply_mass);
     #endif
     
-    algorithm_namespace::for_each(first_p, last_p, helper);
+    algorithm_namespace::for_each(device_exec_policy, first_p, last_p, helper);
 
   }
 }
